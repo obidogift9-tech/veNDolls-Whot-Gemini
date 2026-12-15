@@ -133,6 +133,7 @@ fun WhotNavGraph(appViewModel: AppViewModel) {
         walletState = walletState,
         onBackClick = { navController.popBackStack() },
         onStartDeposit = { amount, method -> appViewModel.startHiddenDeposit(amount, method) },
+        onDismissCheckout = { appViewModel.dismissCheckoutSheet() },
         onConsumePendingLaunch = { appViewModel.consumePendingLaunch() },
         onLaunchUnavailable = { method -> appViewModel.reportLaunchUnavailable(method) },
         onVerifyPendingDeposit = { appViewModel.verifyPendingDepositIfAny() },

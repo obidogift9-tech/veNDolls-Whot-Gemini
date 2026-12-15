@@ -1,13 +1,19 @@
 <?php
 declare(strict_types=1);
 
-// Prevent PHP warnings/HTML output from corrupting JSON responses
+// Prevent PHP warnings or HTML output from corrupting JSON responses
 error_reporting(0);
 ini_set('display_errors', '0');
 ob_start();
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
+
+// Keep your Paystack Secret Key ONLY here on your hosting server (never inside the Android app).
+// If $PAYMENT_KEY is already defined above on your hosting file, it will be preserved.
+if (!isset($PAYMENT_KEY) || trim((string)$PAYMENT_KEY) === '') {
+    $PAYMENT_KEY = getenv('PAYMENT_KEY') ?: 'YOUR_PAYSTACK_SECRET_KEY_HERE';
+}
 
 function respondJson(array $payload, int $statusCode = 200): void {
     if (ob_get_length() !== false && ob_get_length() > 0) {
@@ -18,10 +24,39 @@ function respondJson(array $payload, int $statusCode = 200): void {
     exit;
 }
 
-// Keep all secrets ONLY on hosting side (never put real keys inside the Android app)
-$opayMerchantId   = getenv('OPAY_MERCHANT_ID') ?: 'YOUR_OPAY_MERCHANT_ID_HERE';
-$opayPublicKey    = getenv('OPAY_PUBLIC_KEY') ?: 'YOUR_OPAY_BUSINESS_KEY_HERE';
-$opayPrivatePem   = getenv('OPAY_PRIVATE_KEY_PEM') ?: 'YOUR_OPAY_PRIVATE_KEY_CERT_HERE';
+function callPaystack(string $method, string $url, string $paymentKey, ?array $body = null): array {
+    $ch = curl_init($url);
+    $headers = [
+        'Authorization: Bearer ' . $paymentKey,
+        'Content-Type: application/json',
+        'Accept: application/json',
+    ];
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 25);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+
+    if (strtoupper($method) === 'POST') {
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body ?? []));
+    }
+
+    $raw = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlErr = curl_error($ch);
+    curl_close($ch);
+
+    if ($raw === false || $curlErr !== '') {
+        return ['ok' => false, 'httpCode' => $httpCode, 'data' => null];
+    }
+
+    $decoded = json_decode((string)$raw, true);
+    if (!is_array($decoded)) {
+        return ['ok' => false, 'httpCode' => $httpCode, 'data' => null];
+    }
+
+    return ['ok' => true, 'httpCode' => $httpCode, 'data' => $decoded];
+}
 
 $rawInput = file_get_contents('php://input') ?: '';
 $jsonBody = json_decode($rawInput, true);
@@ -29,16 +64,15 @@ if (!is_array($jsonBody)) {
     $jsonBody = [];
 }
 
-$action = $_GET['action'] ?? $_POST['action'] ?? ($jsonBody['action'] ?? '');
+$action = (string)($_GET['action'] ?? $_POST['action'] ?? ($jsonBody['action'] ?? ''));
 
-$isProviderConfigured =
-    strpos($opayMerchantId, 'YOUR_') === false &&
-    strpos($opayPublicKey, 'YOUR_') === false &&
-    strpos($opayPrivatePem, 'YOUR_') === false;
+$isConfigured =
+    trim((string)$PAYMENT_KEY) !== '' &&
+    strpos((string)$PAYMENT_KEY, 'YOUR_') === false;
 
-if (!$isProviderConfigured) {
+if (!$isConfigured) {
     respondJson([
-        'reference' => '',
+        'ok' => false,
         'verified' => false,
         'accepted' => false,
         'amountCredited' => 0,
@@ -47,43 +81,68 @@ if (!$isProviderConfigured) {
     ], 200);
 }
 
-$packageMap = [
-    'opay_business' => 'team.opay.pay',
-    'palmpay'       => 'com.transsnet.palmpay',
-    'moniepoint'    => 'com.moniepoint.personal',
-    'bank_transfer' => null,
-];
-
 if ($action === 'create_payment') {
     $amount   = (int)($jsonBody['amount'] ?? $_POST['amount'] ?? 0);
     $method   = (string)($jsonBody['method'] ?? $_POST['method'] ?? 'opay_business');
-    $playerId = (string)($jsonBody['playerId'] ?? $_POST['playerId'] ?? '');
+    $playerId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($jsonBody['playerId'] ?? $_POST['playerId'] ?? 'player'));
+    if ($playerId === '') {
+        $playerId = 'player';
+    }
 
     if ($amount <= 0) {
         respondJson([
-            'reference' => '',
+            'ok' => false,
             'status' => 'invalid_amount',
             'message' => 'Select a valid deposit amount.',
         ], 400);
     }
 
-    $reference = 'VND_' . time() . '_' . bin2hex(random_bytes(4));
+    $email = (string)($jsonBody['email'] ?? $_POST['email'] ?? ($playerId . '@vendollswhot.app'));
+    $amountKobo = $amount * 100;
+    $reference = 'WHOT' . time();
 
-    // TODO: Call OPay Business Cashier API on server with $opayMerchantId, $opayPublicKey,
-    // and RSA-SHA256 signature using $opayPrivatePem, save $reference to database, and return appIntentUri.
+    $res = callPaystack(
+        'POST',
+        'https://api.paystack.co/transaction/initialize',
+        (string)$PAYMENT_KEY,
+        [
+            'email' => $email,
+            'amount' => $amountKobo,
+            'reference' => $reference,
+            'metadata' => [
+                'playerId' => $playerId,
+                'method' => $method,
+            ],
+        ]
+    );
+
+    $ps = $res['data'];
+    $authUrl = $ps['data']['authorization_url'] ?? '';
+    $psRef   = $ps['data']['reference'] ?? $reference;
+
+    if ($res['ok'] && !empty($ps['status']) && $authUrl !== '') {
+        respondJson([
+            'ok' => true,
+            'reference' => (string)$psRef,
+            'paymentUrl' => (string)$authUrl,
+            'status' => 'pending',
+        ]);
+    }
+
     respondJson([
-        'reference'     => $reference,
-        'appIntentUri'  => null,
-        'targetPackage' => $packageMap[$method] ?? null,
-        'status'        => 'pending',
-        'message'       => "Confirm ₦{$amount} payment to complete deposit.",
-    ]);
+        'ok' => false,
+        'reference' => '',
+        'paymentUrl' => null,
+        'status' => 'failed',
+        'message' => 'Unable to start payment right now. Try again.',
+    ], 502);
 }
 
-if ($action === 'verify_payment') {
-    $reference = (string)($_GET['reference'] ?? $jsonBody['reference'] ?? '');
+if ($action === 'confirm-deposit' || $action === 'verify_payment') {
+    $reference = trim((string)($_GET['reference'] ?? $_POST['reference'] ?? ($jsonBody['reference'] ?? '')));
     if ($reference === '') {
         respondJson([
+            'ok' => false,
             'reference' => '',
             'verified' => false,
             'amountCredited' => 0,
@@ -92,14 +151,32 @@ if ($action === 'verify_payment') {
         ], 400);
     }
 
-    // TODO: Query your database / OPay Business Order Status API for $reference.
-    // Set 'verified' => true and 'amountCredited' => $paidAmount ONLY after real settlement.
+    $verifyUrl = 'https://api.paystack.co/transaction/verify/' . rawurlencode($reference);
+    $res = callPaystack('GET', $verifyUrl, (string)$PAYMENT_KEY);
+    $ps = $res['data'];
+
+    $txData = is_array($ps['data'] ?? null) ? $ps['data'] : [];
+    $txStatus = strtolower((string)($txData['status'] ?? 'pending'));
+    $amountKobo = (int)($txData['amount'] ?? 0);
+    $amountNaira = (int)floor($amountKobo / 100);
+
+    if ($res['ok'] && !empty($ps['status']) && $txStatus === 'success' && $amountNaira > 0) {
+        respondJson([
+            'ok' => true,
+            'reference' => (string)($txData['reference'] ?? $reference),
+            'verified' => true,
+            'amountCredited' => $amountNaira,
+            'status' => 'success',
+        ]);
+    }
+
     respondJson([
+        'ok' => false,
         'reference' => $reference,
         'verified' => false,
         'amountCredited' => 0,
-        'status' => 'pending',
-        'message' => 'Waiting for real payment confirmation.',
+        'status' => $txStatus !== '' ? $txStatus : 'pending',
+        'message' => 'Payment not confirmed yet.',
     ]);
 }
 
@@ -111,6 +188,7 @@ if ($action === 'withdraw') {
 
     if ($amount <= 0 || $bankName === '' || strlen($accountNumber) !== 10 || $accountName === '') {
         respondJson([
+            'ok' => false,
             'accepted' => false,
             'debitedAmount' => 0,
             'status' => 'invalid_details',
@@ -118,9 +196,9 @@ if ($action === 'withdraw') {
         ], 400);
     }
 
-    // TODO: Call OPay Business Bank Transfer API on server using your merchant certificate.
     respondJson([
-        'reference' => 'WD_' . time(),
+        'ok' => false,
+        'reference' => 'WD' . time(),
         'accepted' => false,
         'debitedAmount' => 0,
         'status' => 'not_connected',
@@ -129,6 +207,7 @@ if ($action === 'withdraw') {
 }
 
 respondJson([
+    'ok' => false,
     'status' => 'unknown_action',
     'message' => 'Unsupported action.',
 ], 400);

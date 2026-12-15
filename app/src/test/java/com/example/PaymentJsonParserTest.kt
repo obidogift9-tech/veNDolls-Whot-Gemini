@@ -13,10 +13,11 @@ class PaymentJsonParserTest {
 
   @Test
   fun parsesCleanAndSlightlyLenientJson() {
-    val bodyWithLeadingWarning = "Warning: test\n{\"reference\":\"VND_123\",\"status\":\"pending\",\"message\":\"OK\"}"
+    val bodyWithLeadingWarning = "Warning: test\n{\"ok\":true,\"paymentUrl\":\"https://checkout.paystack.com/abc\",\"reference\":\"WHOT1700000000\",\"status\":\"pending\"}"
     val parsed = PaymentJsonParser.parseLenient<CreateDepositResponse>(bodyWithLeadingWarning)
-    assertEquals("VND_123", parsed.reference)
-    assertEquals("pending", parsed.status)
+    assertEquals(true, parsed.ok)
+    assertEquals("WHOT1700000000", parsed.reference)
+    assertEquals("https://checkout.paystack.com/abc", parsed.resolvedCheckoutUrl)
   }
 
   @Test(expected = PaymentProviderUnavailableException::class)
@@ -27,12 +28,12 @@ class PaymentJsonParserTest {
   @Test
   fun verifyResponseOnlyConfirmsWhenPaidOrVerified() {
     val pending = PaymentJsonParser.parseLenient<VerifyDepositResponse>(
-      "{\"reference\":\"VND_1\",\"verified\":false,\"amountCredited\":0,\"status\":\"pending\"}"
+      "{\"ok\":false,\"reference\":\"WHOT1\",\"verified\":false,\"amountCredited\":0,\"status\":\"pending\"}"
     )
     assertFalse(pending.isConfirmedPaid)
 
     val paid = PaymentJsonParser.parseLenient<VerifyDepositResponse>(
-      "{\"reference\":\"VND_1\",\"verified\":true,\"amountCredited\":500,\"status\":\"success\"}"
+      "{\"ok\":true,\"reference\":\"WHOT1\",\"verified\":true,\"amountCredited\":500,\"status\":\"success\"}"
     )
     assertTrue(paid.isConfirmedPaid)
     assertEquals(500, paid.resolvedAmountCredited)

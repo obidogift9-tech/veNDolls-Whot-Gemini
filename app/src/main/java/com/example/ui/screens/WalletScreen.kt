@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -32,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,6 +45,7 @@ import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -68,6 +74,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -103,6 +112,7 @@ fun WalletScreen(
   walletState: WalletUiState,
   onBackClick: () -> Unit,
   onStartDeposit: (amount: Int, method: String) -> Unit,
+  onDismissCheckout: () -> Unit,
   onConsumePendingLaunch: () -> Unit,
   onLaunchUnavailable: (method: String) -> Unit,
   onVerifyPendingDeposit: () -> Unit,
@@ -120,14 +130,14 @@ fun WalletScreen(
       DepositChannel(
         id = "opay_business",
         label = "OPay",
-        subtitle = "OPay Business Instant Pay (Main)",
+        subtitle = "Instant OPay Wallet",
         isPrimary = true,
         icon = Icons.Filled.AccountBalanceWallet,
       ),
       DepositChannel(
         id = "palmpay",
         label = "PalmPay",
-        subtitle = "PalmPay Instant Wallet",
+        subtitle = "Instant PalmPay Wallet",
         isPrimary = false,
         icon = Icons.Filled.AccountBalanceWallet,
       ),
@@ -155,7 +165,6 @@ fun WalletScreen(
   var withdrawAccountNumber by remember { mutableStateOf("") }
   var withdrawAccountName by remember { mutableStateOf("") }
 
-  // Automatically check backend verification when returning from wallet/bank app
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
@@ -166,7 +175,6 @@ fun WalletScreen(
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
-  // Launch native wallet/bank app intent when backend provides one (never open browser URL)
   LaunchedEffect(walletState.pendingLaunch) {
     val launch = walletState.pendingLaunch ?: return@LaunchedEffect
     onConsumePendingLaunch()
@@ -201,6 +209,16 @@ fun WalletScreen(
     val message = walletState.statusMessage ?: return@LaunchedEffect
     snackbarHostState.showSnackbar(message)
     onClearStatus()
+  }
+
+  // Hidden in-app checkout container (no URL bar, no visible web link, no Paystack branding)
+  val activeCheckoutUrl = walletState.activeCheckoutUrl
+  if (!activeCheckoutUrl.isNullOrBlank() && activeCheckoutUrl.startsWith("https://")) {
+    HiddenPaymentCheckoutDialog(
+      checkoutUrl = activeCheckoutUrl,
+      amount = walletState.pendingAmount,
+      onClose = onDismissCheckout,
+    )
   }
 
   Scaffold(
@@ -270,7 +288,7 @@ fun WalletScreen(
 
           Spacer(modifier = Modifier.height(20.dp))
 
-          // DEPOSIT SECTION (Waje style: tap amount -> tap method -> straight to pay)
+          // DEPOSIT SECTION
           Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -573,13 +591,97 @@ fun WalletScreen(
             border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.25f)),
           ) {
             Text(
-              text = "OPay Business & wallet deposits verify automatically with your hidden backend before updating balance. No secret keys, certificates, or demo balances are stored in this app.",
+              text = "Deposits & withdrawals verify securely with your payment server before updating balance. No secret keys or demo balances are stored in this app.",
               style = MaterialTheme.typography.bodySmall,
               color = MutedWhite,
               modifier = Modifier.padding(14.dp),
             )
           }
         }
+      }
+    }
+  }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun HiddenPaymentCheckoutDialog(
+  checkoutUrl: String,
+  amount: Int,
+  onClose: () -> Unit,
+) {
+  val context = LocalContext.current
+  Dialog(
+    onDismissRequest = onClose,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    Surface(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(12.dp),
+      shape = RoundedCornerShape(18.dp),
+      color = CardIvory,
+    ) {
+      Column(modifier = Modifier.fillMaxSize()) {
+        Surface(color = RoyalPurple) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = "Complete ₦$amount Deposit",
+              style = MaterialTheme.typography.titleMedium,
+              color = NaijaGold,
+            )
+            IconButton(
+              onClick = onClose,
+              modifier = Modifier.testTag("close_checkout_dialog_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = "Close",
+                tint = CrispWhite,
+              )
+            }
+          }
+        }
+
+        AndroidView(
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+          factory = { ctx ->
+            WebView(ctx).apply {
+              settings.javaScriptEnabled = true
+              settings.domStorageEnabled = true
+              settings.allowFileAccess = false
+              settings.allowContentAccess = false
+              webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                  view: WebView?,
+                  request: WebResourceRequest?,
+                ): Boolean {
+                  val url = request?.url ?: return false
+                  val scheme = url.scheme?.lowercase()
+                  if (scheme != null && scheme != "http" && scheme != "https") {
+                    runCatching {
+                      val intent = Intent(Intent.ACTION_VIEW, url).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                      }
+                      context.startActivity(intent)
+                    }
+                    return true
+                  }
+                  return false
+                }
+              }
+              loadUrl(checkoutUrl)
+            }
+          },
+        )
       }
     }
   }

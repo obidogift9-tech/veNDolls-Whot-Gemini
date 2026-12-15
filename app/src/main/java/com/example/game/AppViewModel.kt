@@ -7,7 +7,6 @@ import com.example.data.PlayerStatsRepository
 import com.example.model.LeaderboardPlayer
 import com.example.model.PlayerStats
 import com.example.network.CreateDepositRequest
-import com.example.network.CreateDepositResponse
 import com.example.network.PaymentBackendClient
 import com.example.network.PaymentJsonParser
 import com.example.network.PaymentProviderUnavailableException
@@ -27,6 +26,7 @@ data class PendingAppLaunch(
   val reference: String,
   val amount: Int,
   val method: String,
+  val checkoutUrl: String?,
   val appIntentUri: String?,
   val targetPackage: String?,
 )
@@ -37,6 +37,7 @@ data class WalletUiState(
   val pendingAmount: Int = 0,
   val pendingMethod: String? = null,
   val pendingLaunch: PendingAppLaunch? = null,
+  val activeCheckoutUrl: String? = null,
   val statusMessage: String? = null,
 )
 
@@ -85,12 +86,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
       }
       try {
         val playerId = repository.getOrCreatePlayerId()
+        val email = "${playerId.take(12)}@vendollswhot.app"
         val httpResponse = api.createDepositRaw(
           endpointUrl = endpoint,
           request = CreateDepositRequest(
             amount = amount,
             method = method,
             playerId = playerId,
+            email = email,
           ),
         )
         val rawText = if (httpResponse.isSuccessful) {
@@ -98,26 +101,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
           httpResponse.errorBody()?.string()
         }
-        val response = PaymentJsonParser.parseLenient<CreateDepositResponse>(rawText)
+        val response = PaymentJsonParser.parseLenient<com.example.network.CreateDepositResponse>(rawText)
 
-        if (!httpResponse.isSuccessful || response.status.equals("not_connected", ignoreCase = true)) {
+        if (!httpResponse.isSuccessful || response.ok == false || response.status.equals("not_connected", ignoreCase = true)) {
           _walletState.update {
             it.copy(
               isLoading = false,
-              statusMessage = response.message?.takeIf { m -> m.isNotBlank() }
-                ?: "Payment provider not connected yet.",
+              statusMessage = sanitizeMessage(response.message) ?: "Payment provider not connected yet.",
             )
           }
           return@launch
         }
 
         val reference = response.reference
-        if (reference.isBlank()) {
+        val checkoutUrl = response.resolvedCheckoutUrl
+        val appUri = response.resolvedAppUri
+        if (reference.isBlank() || (checkoutUrl == null && appUri == null)) {
           _walletState.update {
             it.copy(
               isLoading = false,
-              statusMessage = response.message?.takeIf { m -> m.isNotBlank() }
-                ?: "Payment provider not connected yet.",
+              statusMessage = sanitizeMessage(response.message) ?: "Payment provider not connected yet.",
             )
           }
           return@launch
@@ -130,17 +133,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             pendingReference = reference,
             pendingAmount = amount,
             pendingMethod = method,
-            pendingLaunch = PendingAppLaunch(
-              reference = reference,
-              amount = amount,
-              method = displayMethodName(method),
-              appIntentUri = response.resolvedAppUri,
-              targetPackage = fallbackPackage,
-            ),
-            statusMessage = response.message ?: "Confirm ₦$amount inside ${displayMethodName(method)} to complete deposit.",
+            activeCheckoutUrl = checkoutUrl,
+            pendingLaunch = if (checkoutUrl == null) {
+              PendingAppLaunch(
+                reference = reference,
+                amount = amount,
+                method = displayMethodName(method),
+                checkoutUrl = null,
+                appIntentUri = appUri,
+                targetPackage = fallbackPackage,
+              )
+            } else {
+              null
+            },
+            statusMessage = null,
           )
         }
-      } catch (e: PaymentProviderUnavailableException) {
+      } catch (_: PaymentProviderUnavailableException) {
         _walletState.update {
           it.copy(
             isLoading = false,
@@ -156,6 +165,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
       }
     }
+  }
+
+  fun dismissCheckoutSheet() {
+    _walletState.update { it.copy(activeCheckoutUrl = null) }
+    verifyPendingDepositIfAny()
   }
 
   fun consumePendingLaunch() {
@@ -202,6 +216,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
               pendingReference = null,
               pendingAmount = 0,
               pendingMethod = null,
+              activeCheckoutUrl = null,
               statusMessage = if (newlyCredited) {
                 "Payment verified! ₦$credited added to your balance."
               } else {
@@ -213,8 +228,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
           _walletState.update {
             it.copy(
               isLoading = false,
-              statusMessage = verify.message?.takeIf { m -> m.isNotBlank() }
-                ?: "Payment status: ${verify.status}. Waiting for confirmation.",
+              statusMessage = sanitizeMessage(verify.message) ?: "Payment not confirmed yet.",
             )
           }
         }
@@ -269,8 +283,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
           _walletState.update {
             it.copy(
               isLoading = false,
-              statusMessage = response.message?.takeIf { m -> m.isNotBlank() }
-                ?: "Payment provider not connected yet.",
+              statusMessage = sanitizeMessage(response.message) ?: "Payment provider not connected yet.",
             )
           }
           return@launch
@@ -283,7 +296,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = response.message ?: if (response.isAccepted) {
+            statusMessage = sanitizeMessage(response.message) ?: if (response.isAccepted) {
               "₦$amount sent to $bankName ($accountNumber - $accountName)."
             } else {
               "Payment provider not connected yet."
@@ -303,6 +316,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
   fun clearWalletStatus() {
     _walletState.update { it.copy(statusMessage = null) }
+  }
+
+  private fun sanitizeMessage(raw: String?): String? {
+    val msg = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (msg.contains("paystack", ignoreCase = true) || msg.contains("http", ignoreCase = true)) {
+      return null
+    }
+    return msg
   }
 
   private fun displayMethodName(method: String): String = when (method) {

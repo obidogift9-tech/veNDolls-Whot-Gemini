@@ -25,11 +25,14 @@ data class CreateDepositRequest(
   @Json(name = "amount") val amount: Int,
   @Json(name = "method") val method: String,
   @Json(name = "playerId") val playerId: String,
+  @Json(name = "email") val email: String,
 )
 
 @JsonClass(generateAdapter = true)
 data class CreateDepositResponse(
+  @Json(name = "ok") val ok: Boolean? = null,
   @Json(name = "reference") val reference: String = "",
+  @Json(name = "paymentUrl") val paymentUrl: String? = null,
   @Json(name = "appIntentUri") val appIntentUri: String? = null,
   @Json(name = "deepLink") val deepLink: String? = null,
   @Json(name = "targetPackage") val targetPackage: String? = null,
@@ -38,10 +41,14 @@ data class CreateDepositResponse(
 ) {
   val resolvedAppUri: String?
     get() = appIntentUri?.takeIf { it.isNotBlank() } ?: deepLink?.takeIf { it.isNotBlank() }
+
+  val resolvedCheckoutUrl: String?
+    get() = paymentUrl?.takeIf { it.isNotBlank() }
 }
 
 @JsonClass(generateAdapter = true)
 data class VerifyDepositResponse(
+  @Json(name = "ok") val ok: Boolean? = null,
   @Json(name = "reference") val reference: String = "",
   @Json(name = "verified") val verified: Boolean? = null,
   @Json(name = "paid") val paid: Boolean? = null,
@@ -51,11 +58,13 @@ data class VerifyDepositResponse(
   @Json(name = "message") val message: String? = null,
 ) {
   val isConfirmedPaid: Boolean
-    get() = verified == true ||
-      paid == true ||
-      status.equals("success", ignoreCase = true) ||
-      status.equals("paid", ignoreCase = true) ||
-      status.equals("completed", ignoreCase = true)
+    get() = (ok != false) && (
+      verified == true ||
+        paid == true ||
+        status.equals("success", ignoreCase = true) ||
+        status.equals("paid", ignoreCase = true) ||
+        status.equals("completed", ignoreCase = true)
+      )
 
   val resolvedAmountCredited: Int
     get() = amountCredited ?: amount ?: 0
@@ -73,6 +82,7 @@ data class WithdrawRequest(
 
 @JsonClass(generateAdapter = true)
 data class WithdrawResponse(
+  @Json(name = "ok") val ok: Boolean? = null,
   @Json(name = "reference") val reference: String = "",
   @Json(name = "accepted") val accepted: Boolean? = null,
   @Json(name = "success") val success: Boolean? = null,
@@ -98,7 +108,7 @@ interface PaymentApiService {
   @GET
   suspend fun verifyDepositRaw(
     @Url endpointUrl: String,
-    @Query("action") action: String = "verify_payment",
+    @Query("action") action: String = "confirm-deposit",
     @Query("reference") reference: String,
   ): Response<ResponseBody>
 
@@ -156,8 +166,8 @@ object PaymentBackendClient {
     }
     OkHttpClient.Builder()
       .addInterceptor(logging)
-      .connectTimeout(20, TimeUnit.SECONDS)
-      .readTimeout(20, TimeUnit.SECONDS)
+      .connectTimeout(25, TimeUnit.SECONDS)
+      .readTimeout(25, TimeUnit.SECONDS)
       .build()
   }
 
