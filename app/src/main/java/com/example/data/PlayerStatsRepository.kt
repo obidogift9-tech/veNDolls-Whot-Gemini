@@ -5,10 +5,14 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.PlayerStats
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 private val Context.whotDataStore: DataStore<Preferences> by preferencesDataStore(name = "vendolls_whot_prefs")
 
@@ -19,6 +23,8 @@ class PlayerStatsRepository(private val context: Context) {
     val GAMES = intPreferencesKey("games")
     val BALANCE = intPreferencesKey("balance")
     val OWNER_EARNINGS = intPreferencesKey("owner_earnings")
+    val PLAYER_ID = stringPreferencesKey("player_id")
+    val VERIFIED_REFS = stringSetPreferencesKey("verified_deposit_refs")
   }
 
   val playerStatsFlow: Flow<PlayerStats> = context.whotDataStore.data.map { prefs ->
@@ -28,6 +34,42 @@ class PlayerStatsRepository(private val context: Context) {
       balance = prefs[Keys.BALANCE] ?: 0,
       ownerEarnings = prefs[Keys.OWNER_EARNINGS] ?: 0,
     )
+  }
+
+  suspend fun getOrCreatePlayerId(): String {
+    val existing = context.whotDataStore.data.first()[Keys.PLAYER_ID]
+    if (!existing.isNullOrBlank()) return existing
+    val generated = UUID.randomUUID().toString()
+    context.whotDataStore.edit { prefs ->
+      val current = prefs[Keys.PLAYER_ID]
+      if (current.isNullOrBlank()) {
+        prefs[Keys.PLAYER_ID] = generated
+      }
+    }
+    return context.whotDataStore.data.first()[Keys.PLAYER_ID] ?: generated
+  }
+
+  suspend fun creditVerifiedDeposit(reference: String, amount: Int): Boolean {
+    if (reference.isBlank() || amount <= 0) return false
+    var credited = false
+    context.whotDataStore.edit { prefs ->
+      val existingRefs = prefs[Keys.VERIFIED_REFS] ?: emptySet()
+      if (reference !in existingRefs) {
+        val currentBal = prefs[Keys.BALANCE] ?: 0
+        prefs[Keys.BALANCE] = currentBal + amount
+        prefs[Keys.VERIFIED_REFS] = existingRefs + reference
+        credited = true
+      }
+    }
+    return credited
+  }
+
+  suspend fun debitVerifiedWithdrawal(amount: Int) {
+    if (amount <= 0) return
+    context.whotDataStore.edit { prefs ->
+      val currentBal = prefs[Keys.BALANCE] ?: 0
+      prefs[Keys.BALANCE] = (currentBal - amount).coerceAtLeast(0)
+    }
   }
 
   suspend fun recordMatchResult(stake: Int, playerWon: Boolean): PlayerStats {

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,19 +29,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -47,6 +50,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,12 +61,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.game.WalletUiState
 import com.example.model.PlayerStats
 import com.example.ui.components.NaijaFeltBackdrop
 import com.example.ui.components.VendollsTopBar
@@ -79,8 +89,10 @@ import com.example.ui.theme.RoyalPurpleDeep
 import kotlinx.coroutines.launch
 
 private data class DepositChannel(
+  val id: String,
   val label: String,
   val subtitle: String,
+  val isPrimary: Boolean,
   val icon: ImageVector,
 )
 
@@ -88,30 +100,108 @@ private data class DepositChannel(
 @Composable
 fun WalletScreen(
   stats: PlayerStats,
+  walletState: WalletUiState,
   onBackClick: () -> Unit,
+  onStartDeposit: (amount: Int, method: String) -> Unit,
+  onConsumePendingLaunch: () -> Unit,
+  onLaunchUnavailable: (method: String) -> Unit,
+  onVerifyPendingDeposit: () -> Unit,
+  onSubmitWithdrawal: (amount: Int, bankName: String, accountNumber: String, accountName: String) -> Unit,
+  onClearStatus: () -> Unit,
 ) {
   val snackbarHostState = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
 
   val amounts = remember { listOf(100, 200, 500, 1000) }
   val depositChannels = remember {
     listOf(
-      DepositChannel("OPay", "Instant OPay Wallet", Icons.Filled.AccountBalanceWallet),
-      DepositChannel("PalmPay", "Instant PalmPay App", Icons.Filled.AccountBalanceWallet),
-      DepositChannel("Moniepoint", "Moniepoint Bank / App", Icons.Filled.AccountBalance),
-      DepositChannel("Transfer", "Direct Bank Transfer", Icons.Filled.SwapHoriz),
-      DepositChannel("Card", "Debit / ATM Card", Icons.Filled.CreditCard),
+      DepositChannel(
+        id = "opay_business",
+        label = "OPay",
+        subtitle = "OPay Business Instant Pay (Main)",
+        isPrimary = true,
+        icon = Icons.Filled.AccountBalanceWallet,
+      ),
+      DepositChannel(
+        id = "palmpay",
+        label = "PalmPay",
+        subtitle = "PalmPay Instant Wallet",
+        isPrimary = false,
+        icon = Icons.Filled.AccountBalanceWallet,
+      ),
+      DepositChannel(
+        id = "moniepoint",
+        label = "Moniepoint",
+        subtitle = "Moniepoint Instant Pay",
+        isPrimary = false,
+        icon = Icons.Filled.AccountBalance,
+      ),
+      DepositChannel(
+        id = "bank_transfer",
+        label = "Bank Transfer",
+        subtitle = "Any Nigerian Bank App",
+        isPrimary = false,
+        icon = Icons.Filled.SwapHoriz,
+      ),
     )
   }
   val quickWithdrawBanks = remember { listOf("OPay", "PalmPay", "Moniepoint") }
 
   var selectedDepositAmount by remember { mutableStateOf<Int?>(null) }
-  var selectedDepositBank by remember { mutableStateOf<String?>(null) }
-
   var selectedWithdrawAmount by remember { mutableStateOf<Int?>(null) }
   var withdrawBankName by remember { mutableStateOf("") }
   var withdrawAccountNumber by remember { mutableStateOf("") }
   var withdrawAccountName by remember { mutableStateOf("") }
+
+  // Automatically check backend verification when returning from wallet/bank app
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        onVerifyPendingDeposit()
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  // Launch native wallet/bank app intent when backend provides one (never open browser URL)
+  LaunchedEffect(walletState.pendingLaunch) {
+    val launch = walletState.pendingLaunch ?: return@LaunchedEffect
+    onConsumePendingLaunch()
+
+    var launched = false
+    val uriStr = launch.appIntentUri?.trim()
+    if (!uriStr.isNullOrEmpty() && !uriStr.startsWith("http://") && !uriStr.startsWith("https://")) {
+      runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriStr)).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        launched = true
+      }
+    }
+    if (!launched && !launch.targetPackage.isNullOrBlank()) {
+      runCatching {
+        val pkgIntent = context.packageManager.getLaunchIntentForPackage(launch.targetPackage)
+        if (pkgIntent != null) {
+          pkgIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          context.startActivity(pkgIntent)
+          launched = true
+        }
+      }
+    }
+    if (!launched) {
+      onLaunchUnavailable(launch.method)
+    }
+  }
+
+  LaunchedEffect(walletState.statusMessage) {
+    val message = walletState.statusMessage ?: return@LaunchedEffect
+    snackbarHostState.showSnackbar(message)
+    onClearStatus()
+  }
 
   Scaffold(
     containerColor = Color.Transparent,
@@ -180,7 +270,7 @@ fun WalletScreen(
 
           Spacer(modifier = Modifier.height(20.dp))
 
-          // DEPOSIT SECTION (SportyBet style)
+          // DEPOSIT SECTION (Waje style: tap amount -> tap method -> straight to pay)
           Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -188,11 +278,25 @@ fun WalletScreen(
             border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.4f)),
           ) {
             Column(modifier = Modifier.padding(16.dp)) {
-              Text(
-                text = "DEPOSIT - Choose Amount",
-                style = MaterialTheme.typography.titleMedium,
-                color = NaijaGold,
-              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "DEPOSIT - Choose Amount",
+                  style = MaterialTheme.typography.titleMedium,
+                  color = NaijaGold,
+                )
+                if (walletState.isLoading) {
+                  CircularProgressIndicator(
+                    color = NaijaGold,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(20.dp),
+                  )
+                }
+              }
+
               Spacer(modifier = Modifier.height(10.dp))
 
               AmountGrid(
@@ -209,9 +313,10 @@ fun WalletScreen(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
               ) {
+                val chosenAmount = selectedDepositAmount ?: 0
                 Column(modifier = Modifier.padding(top = 16.dp)) {
                   Text(
-                    text = "Choose Bank / Payment Method",
+                    text = "Tap Method to Pay ₦$chosenAmount Directly",
                     style = MaterialTheme.typography.titleSmall,
                     color = CrispWhite,
                   )
@@ -219,25 +324,22 @@ fun WalletScreen(
 
                   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     depositChannels.forEach { channel ->
-                      val isSelected = selectedDepositBank == channel.label
                       ElevatedButton(
-                        onClick = { selectedDepositBank = channel.label },
+                        onClick = { onStartDeposit(chosenAmount, channel.id) },
+                        enabled = !walletState.isLoading,
                         modifier = Modifier
                           .fillMaxWidth()
-                          .testTag("deposit_bank_${channel.label.lowercase()}"),
+                          .testTag("deposit_bank_${channel.id}"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.elevatedButtonColors(
-                          containerColor = if (isSelected) NaijaGold else RoyalPurpleContainer,
-                          contentColor = if (isSelected) RoyalPurpleDeep else CrispWhite,
+                          containerColor = if (channel.isPrimary) NaijaGold else RoyalPurpleContainer,
+                          contentColor = if (channel.isPrimary) RoyalPurpleDeep else CrispWhite,
                         ),
                         border = BorderStroke(
-                          width = if (isSelected) 2.dp else 1.dp,
-                          color = if (isSelected) CrispWhite else NaijaGold.copy(alpha = 0.25f),
+                          width = if (channel.isPrimary) 1.5.dp else 1.dp,
+                          color = if (channel.isPrimary) CrispWhite else NaijaGold.copy(alpha = 0.25f),
                         ),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                          horizontal = 14.dp,
-                          vertical = 12.dp,
-                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                       ) {
                         Row(
                           modifier = Modifier.fillMaxWidth(),
@@ -248,76 +350,54 @@ fun WalletScreen(
                             Icon(
                               imageVector = channel.icon,
                               contentDescription = null,
-                              tint = if (isSelected) RoyalPurpleDeep else NaijaGold,
+                              tint = if (channel.isPrimary) RoyalPurpleDeep else NaijaGold,
                               modifier = Modifier.size(22.dp),
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                               Text(
-                                text = channel.label,
+                                text = "${channel.label} • ₦$chosenAmount",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (isSelected) RoyalPurpleDeep else CrispWhite,
+                                fontWeight = FontWeight.Bold,
+                                color = if (channel.isPrimary) RoyalPurpleDeep else CrispWhite,
                               )
                               Text(
                                 text = channel.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (isSelected) {
-                                  RoyalPurpleDeep.copy(alpha = 0.78f)
+                                color = if (channel.isPrimary) {
+                                  RoyalPurpleDeep.copy(alpha = 0.8f)
                                 } else {
                                   MutedWhite
                                 },
                               )
                             }
                           }
-                          if (isSelected) {
-                            Icon(
-                              imageVector = Icons.Filled.CheckCircle,
-                              contentDescription = "Selected",
-                              tint = RoyalPurpleDeep,
-                              modifier = Modifier.size(22.dp),
-                            )
-                          }
+                          Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = if (channel.isPrimary) RoyalPurpleDeep else NaijaGold,
+                          )
                         }
                       }
                     }
                   }
 
-                  AnimatedVisibility(
-                    visible = selectedDepositBank != null,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                  ) {
-                    val amount = selectedDepositAmount ?: 0
-                    val bank = selectedDepositBank.orEmpty()
-                    Column(modifier = Modifier.padding(top = 14.dp)) {
-                      Button(
-                        onClick = {
-                          scope.launch {
-                            snackbarHostState.showSnackbar(
-                              "Connect backend payment link to pay ₦$amount with $bank. No demo balance added."
-                            )
-                          }
-                        },
+                  AnimatedVisibility(visible = walletState.pendingReference != null) {
+                    Column(modifier = Modifier.padding(top = 12.dp)) {
+                      OutlinedButton(
+                        onClick = onVerifyPendingDeposit,
+                        enabled = !walletState.isLoading,
                         modifier = Modifier
                           .fillMaxWidth()
-                          .height(52.dp)
-                          .testTag("continue_pay_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                          containerColor = NaijaGold,
-                          contentColor = RoyalPurpleDeep,
-                        ),
+                          .height(48.dp)
+                          .testTag("verify_deposit_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.5.dp, NaijaGold),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NaijaGold),
                       ) {
-                        Icon(
-                          imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                          contentDescription = null,
-                          modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                          text = "Continue to pay ₦$amount with $bank",
-                          style = MaterialTheme.typography.titleMedium,
-                          fontWeight = FontWeight.ExtraBold,
+                          text = "Verify ₦${walletState.pendingAmount} Payment",
+                          style = MaterialTheme.typography.labelLarge,
                         )
                       }
                     }
@@ -446,28 +526,23 @@ fun WalletScreen(
                       val bank = withdrawBankName.trim()
                       val acctNo = withdrawAccountNumber.trim()
                       val acctName = withdrawAccountName.trim()
-                      scope.launch {
-                        when {
-                          bank.isEmpty() -> {
-                            snackbarHostState.showSnackbar("Enter Bank Name.")
-                          }
-                          acctNo.length != 10 -> {
-                            snackbarHostState.showSnackbar("Enter valid 10-digit Account Number.")
-                          }
-                          acctName.isEmpty() -> {
-                            snackbarHostState.showSnackbar("Enter Account Name.")
-                          }
-                          stats.balance < withdrawAmt -> {
-                            snackbarHostState.showSnackbar("Balance no reach (₦${stats.balance}).")
-                          }
-                          else -> {
-                            snackbarHostState.showSnackbar(
-                              "Connect backend payout API to send ₦$withdrawAmt to $bank ($acctNo - $acctName)."
-                            )
-                          }
+                      when {
+                        bank.isEmpty() -> scope.launch {
+                          snackbarHostState.showSnackbar("Enter Bank Name.")
                         }
+                        acctNo.length != 10 -> scope.launch {
+                          snackbarHostState.showSnackbar("Enter valid 10-digit Account Number.")
+                        }
+                        acctName.isEmpty() -> scope.launch {
+                          snackbarHostState.showSnackbar("Enter Account Name.")
+                        }
+                        stats.balance < withdrawAmt -> scope.launch {
+                          snackbarHostState.showSnackbar("Balance no reach (₦${stats.balance}).")
+                        }
+                        else -> onSubmitWithdrawal(withdrawAmt, bank, acctNo, acctName)
                       }
                     },
+                    enabled = !walletState.isLoading,
                     modifier = Modifier
                       .fillMaxWidth()
                       .height(52.dp)
@@ -498,7 +573,7 @@ fun WalletScreen(
             border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.25f)),
           ) {
             Text(
-              text = "Deposits open your backend payment link for OPay, PalmPay, Moniepoint, Bank Transfer, or Card. Withdrawals support all Nigerian banks and wallets once connected to your backend payout server. No demo balance or secret keys are stored in this app.",
+              text = "OPay Business & wallet deposits verify automatically with your hidden backend before updating balance. No secret keys, certificates, or demo balances are stored in this app.",
               style = MaterialTheme.typography.bodySmall,
               color = MutedWhite,
               modifier = Modifier.padding(14.dp),

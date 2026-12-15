@@ -127,9 +127,19 @@ fun WhotNavGraph(appViewModel: AppViewModel) {
     }
 
     composable(WhotRoutes.ROUTE_WALLET) {
+      val walletState by appViewModel.walletState.collectAsStateWithLifecycle()
       WalletScreen(
         stats = stats,
+        walletState = walletState,
         onBackClick = { navController.popBackStack() },
+        onStartDeposit = { amount, method -> appViewModel.startHiddenDeposit(amount, method) },
+        onConsumePendingLaunch = { appViewModel.consumePendingLaunch() },
+        onLaunchUnavailable = { method -> appViewModel.reportLaunchUnavailable(method) },
+        onVerifyPendingDeposit = { appViewModel.verifyPendingDepositIfAny() },
+        onSubmitWithdrawal = { amount, bankName, accountNumber, accountName ->
+          appViewModel.submitHiddenWithdrawal(amount, bankName, accountNumber, accountName)
+        },
+        onClearStatus = { appViewModel.clearWalletStatus() },
       )
     }
 
