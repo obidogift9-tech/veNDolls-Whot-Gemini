@@ -1,0 +1,6 @@
+{
+  "name": "veNDolls Whot",
+  "description": "Real Naija Whot 64-card game with stakes, leaderboard, and local wallet by UCHA VENDOLLS ENTERPRISES.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
