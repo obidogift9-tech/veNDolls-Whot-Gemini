@@ -7,8 +7,13 @@ import com.example.data.PlayerStatsRepository
 import com.example.model.LeaderboardPlayer
 import com.example.model.PlayerStats
 import com.example.network.CreateDepositRequest
+import com.example.network.CreateDepositResponse
 import com.example.network.PaymentBackendClient
+import com.example.network.PaymentJsonParser
+import com.example.network.PaymentProviderUnavailableException
+import com.example.network.VerifyDepositResponse
 import com.example.network.WithdrawRequest
+import com.example.network.WithdrawResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -80,7 +85,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
       }
       try {
         val playerId = repository.getOrCreatePlayerId()
-        val response = api.createDeposit(
+        val httpResponse = api.createDepositRaw(
           endpointUrl = endpoint,
           request = CreateDepositRequest(
             amount = amount,
@@ -88,16 +93,36 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             playerId = playerId,
           ),
         )
+        val rawText = if (httpResponse.isSuccessful) {
+          httpResponse.body()?.string()
+        } else {
+          httpResponse.errorBody()?.string()
+        }
+        val response = PaymentJsonParser.parseLenient<CreateDepositResponse>(rawText)
+
+        if (!httpResponse.isSuccessful || response.status.equals("not_connected", ignoreCase = true)) {
+          _walletState.update {
+            it.copy(
+              isLoading = false,
+              statusMessage = response.message?.takeIf { m -> m.isNotBlank() }
+                ?: "Payment provider not connected yet.",
+            )
+          }
+          return@launch
+        }
+
         val reference = response.reference
         if (reference.isBlank()) {
           _walletState.update {
             it.copy(
               isLoading = false,
-              statusMessage = response.message ?: "Unable to start payment right now. Try again.",
+              statusMessage = response.message?.takeIf { m -> m.isNotBlank() }
+                ?: "Payment provider not connected yet.",
             )
           }
           return@launch
         }
+
         val fallbackPackage = response.targetPackage ?: defaultPackageForMethod(method)
         _walletState.update {
           it.copy(
@@ -115,11 +140,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             statusMessage = response.message ?: "Confirm ₦$amount inside ${displayMethodName(method)} to complete deposit.",
           )
         }
-      } catch (e: Exception) {
+      } catch (e: PaymentProviderUnavailableException) {
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = "Could not start ${displayMethodName(method)} payment: ${e.localizedMessage ?: "Network error"}",
+            statusMessage = "Payment provider not connected yet.",
+          )
+        }
+      } catch (_: Exception) {
+        _walletState.update {
+          it.copy(
+            isLoading = false,
+            statusMessage = "Payment provider not connected yet.",
           )
         }
       }
@@ -147,10 +179,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch {
       _walletState.update { it.copy(isLoading = true) }
       try {
-        val verify = api.verifyDeposit(
+        val httpResponse = api.verifyDepositRaw(
           endpointUrl = endpoint,
           reference = ref,
         )
+        val rawText = if (httpResponse.isSuccessful) {
+          httpResponse.body()?.string()
+        } else {
+          httpResponse.errorBody()?.string()
+        }
+        val verify = PaymentJsonParser.parseLenient<VerifyDepositResponse>(rawText)
         val credited = verify.resolvedAmountCredited
         if (verify.isConfirmedPaid && credited > 0) {
           val verifyRef = verify.reference.ifBlank { ref }
@@ -175,15 +213,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
           _walletState.update {
             it.copy(
               isLoading = false,
-              statusMessage = verify.message ?: "Payment status: ${verify.status}. Waiting for confirmation.",
+              statusMessage = verify.message?.takeIf { m -> m.isNotBlank() }
+                ?: "Payment status: ${verify.status}. Waiting for confirmation.",
             )
           }
         }
-      } catch (e: Exception) {
+      } catch (_: Exception) {
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = "Verification check failed: ${e.localizedMessage ?: "Try again"}",
+            statusMessage = "Payment provider not connected yet.",
           )
         }
       }
@@ -209,7 +248,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
       }
       try {
         val playerId = repository.getOrCreatePlayerId()
-        val response = api.submitWithdrawal(
+        val httpResponse = api.submitWithdrawalRaw(
           endpointUrl = endpoint,
           request = WithdrawRequest(
             amount = amount,
@@ -219,6 +258,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             playerId = playerId,
           ),
         )
+        val rawText = if (httpResponse.isSuccessful) {
+          httpResponse.body()?.string()
+        } else {
+          httpResponse.errorBody()?.string()
+        }
+        val response = PaymentJsonParser.parseLenient<WithdrawResponse>(rawText)
+
+        if (!httpResponse.isSuccessful || response.status.equals("not_connected", ignoreCase = true)) {
+          _walletState.update {
+            it.copy(
+              isLoading = false,
+              statusMessage = response.message?.takeIf { m -> m.isNotBlank() }
+                ?: "Payment provider not connected yet.",
+            )
+          }
+          return@launch
+        }
+
         if (response.isAccepted) {
           val debit = if (response.debitedAmount > 0) response.debitedAmount else amount
           repository.debitVerifiedWithdrawal(debit)
@@ -229,15 +286,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             statusMessage = response.message ?: if (response.isAccepted) {
               "₦$amount sent to $bankName ($accountNumber - $accountName)."
             } else {
-              "Withdrawal status: ${response.status}"
+              "Payment provider not connected yet."
             },
           )
         }
-      } catch (e: Exception) {
+      } catch (_: Exception) {
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = "Withdrawal failed: ${e.localizedMessage ?: "Network error"}",
+            statusMessage = "Payment provider not connected yet.",
           )
         }
       }

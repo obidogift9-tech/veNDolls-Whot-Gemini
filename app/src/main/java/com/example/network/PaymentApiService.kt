@@ -2,11 +2,14 @@ package com.example.network
 
 import com.example.BuildConfig
 import com.squareup.moshi.Json
+import com.squareup.moshi.JsonAdapter
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import retrofit2.http.Body
@@ -81,39 +84,67 @@ data class WithdrawResponse(
     get() = accepted == true || success == true
 }
 
+class PaymentProviderUnavailableException(message: String = "Payment provider not connected yet.") :
+  Exception(message)
+
 interface PaymentApiService {
   @POST
-  suspend fun createDeposit(
+  suspend fun createDepositRaw(
     @Url endpointUrl: String,
     @Query("action") action: String = "create_payment",
     @Body request: CreateDepositRequest,
-  ): CreateDepositResponse
+  ): Response<ResponseBody>
 
   @GET
-  suspend fun verifyDeposit(
+  suspend fun verifyDepositRaw(
     @Url endpointUrl: String,
     @Query("action") action: String = "verify_payment",
     @Query("reference") reference: String,
-  ): VerifyDepositResponse
+  ): Response<ResponseBody>
 
   @POST
-  suspend fun submitWithdrawal(
+  suspend fun submitWithdrawalRaw(
     @Url endpointUrl: String,
     @Query("action") action: String = "withdraw",
     @Body request: WithdrawRequest,
-  ): WithdrawResponse
+  ): Response<ResponseBody>
+}
+
+object PaymentJsonParser {
+  val moshi: Moshi by lazy {
+    Moshi.Builder()
+      .addLast(KotlinJsonAdapterFactory())
+      .build()
+  }
+
+  inline fun <reified T> parseLenient(rawBody: String?): T {
+    val cleaned = extractJsonCandidate(rawBody)
+      ?: throw PaymentProviderUnavailableException("Payment provider not connected yet.")
+    val adapter: JsonAdapter<T> = moshi.adapter(T::class.java).lenient()
+    return runCatching { adapter.fromJson(cleaned) }.getOrNull()
+      ?: throw PaymentProviderUnavailableException("Payment provider not connected yet.")
+  }
+
+  fun extractJsonCandidate(rawBody: String?): String? {
+    val text = rawBody?.trim()?.removePrefix("\uFEFF") ?: return null
+    if (text.isEmpty()) return null
+    val lower = text.lowercase()
+    if (lower.startsWith("<!doctype") || lower.startsWith("<html")) {
+      return null
+    }
+    val startIdx = text.indexOf('{')
+    val endIdx = text.lastIndexOf('}')
+    if (startIdx < 0 || endIdx <= startIdx) {
+      return null
+    }
+    return text.substring(startIdx, endIdx + 1)
+  }
 }
 
 object PaymentBackendClient {
 
   val endpointUrl: String
     get() = BuildConfig.PAYMENT_BACKEND_URL.trim()
-
-  private val moshi: Moshi by lazy {
-    Moshi.Builder()
-      .addLast(KotlinJsonAdapterFactory())
-      .build()
-  }
 
   private val okHttpClient: OkHttpClient by lazy {
     val logging = HttpLoggingInterceptor().apply {
@@ -135,7 +166,7 @@ object PaymentBackendClient {
     Retrofit.Builder()
       .baseUrl(base)
       .client(okHttpClient)
-      .addConverterFactory(MoshiConverterFactory.create(moshi))
+      .addConverterFactory(MoshiConverterFactory.create(PaymentJsonParser.moshi).asLenient())
       .build()
       .create(PaymentApiService::class.java)
   }
