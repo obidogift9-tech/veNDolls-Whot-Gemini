@@ -9,10 +9,13 @@ ob_start();
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 
-// Set your live/test Paystack Secret Key ONLY here on your hosting server.
-// Never place any key inside the Android app.
+// Keep your secret key ONLY on your hosting server (never inside the Android app).
+// Put it in a separate whot-key.php file next to whot-pay.php, OR directly below on hosting.
 $PAYMENT_KEY = '';
-if ($PAYMENT_KEY === '' && getenv('PAYMENT_KEY')) {
+if (is_file(__DIR__ . '/whot-key.php')) {
+    @include __DIR__ . '/whot-key.php';
+}
+if (trim((string)$PAYMENT_KEY) === '' && getenv('PAYMENT_KEY')) {
     $PAYMENT_KEY = (string)getenv('PAYMENT_KEY');
 }
 
@@ -120,7 +123,10 @@ $jsonBody = readInputData();
 $action = getParam($jsonBody, 'action');
 $playerId = sanitizePlayerId(getParam($jsonBody, 'playerId', 'player'));
 
-if ($action === 'get-balance') {
+$trimmedKey = trim((string)$PAYMENT_KEY);
+$isConfigured = $trimmedKey !== '' && stripos($trimmedKey, 'YOUR_') === false;
+
+if ($action === 'get-balance' || $action === '') {
     $store = loadWalletStore();
     $balance = (int)($store['balances'][$playerId] ?? 0);
     respondJson([
@@ -128,11 +134,9 @@ if ($action === 'get-balance') {
         'playerId' => $playerId,
         'balance' => $balance,
         'currency' => 'NGN',
+        'keyConnected' => $isConfigured,
     ]);
 }
-
-$trimmedKey = trim((string)$PAYMENT_KEY);
-$isConfigured = $trimmedKey !== '' && stripos($trimmedKey, 'YOUR_') === false;
 
 if (!$isConfigured) {
     respondJson([
