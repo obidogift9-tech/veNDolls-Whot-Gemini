@@ -4,8 +4,8 @@
     <string name="company_name">UCHA VENDOLLS ENTERPRISES</string>
     <string name="company_footer">UCHA VENDOLLS ENTERPRISES - Owerri - Version 2.7</string>
     <string name="deck_summary">64 Real Cards - 1,2,3,4,5,7,8,10,11,12,13,14 + 20 Whot</string>
-    <string name="deck_details">EXACT NAIJA DECK - 64 CARDS\nCircle, Triangle, Cross, Star, Square - each get 1,2,3,4,5,7,8,10,11,12,13,14, no 6, no 9. Plus 4 Whot 20.\nOwner Commission: 10% for ALL games.</string>
-    <string name="owner_earnings_label">Owner Earnings (10%)</string>
+    <string name="deck_details" formatted="false">EXACT NAIJA DECK - 64 CARDS\nCircle, Triangle, Cross, Star, Square - each get 1,2,3,4,5,7,8,10,11,12,13,14, no 6, no 9. Plus 4 Whot 20.\nOwner Commission: 10% for ALL games.</string>
+    <string name="owner_earnings_label" formatted="false">Owner Earnings (10%)</string>
     <string name="play_now_cta">PLAY NOW - Choose Amount</string>
     <string name="rules_title">Rules - Exact Naija Numbers</string>
     <string name="leaderboard_title">Leaderboard</string>
@@ -13,5 +13,5 @@
     <string name="privacy_title">Privacy Policy</string>
     <string name="stake_screen_title">Choose Amount To Play</string>
     <string name="back_content_desc">Back</string>
-    <string name="privacy_body">PRIVACY POLICY - UCHA VENDOLLS ENTERPRISES\n\nWe do not collect your password or bank details inside this app.\n\nOwner Commission: 10% for ALL games. Winner gets Pot minus 10%.</string>
+    <string name="privacy_body" formatted="false">PRIVACY POLICY - UCHA VENDOLLS ENTERPRISES\n\nWe do not collect your password or bank details inside this app.\n\nOwner Commission: 10% for ALL games. Winner gets Pot minus 10%.</string>
 </resources>
