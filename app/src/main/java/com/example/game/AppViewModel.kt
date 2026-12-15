@@ -68,53 +68,58 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
   fun startHiddenDeposit(amount: Int, method: String) {
     if (_walletState.value.isLoading) return
-    val api = PaymentBackendClient.createServiceOrNull()
-    if (api == null) {
-      _walletState.update {
-        it.copy(
-          statusMessage = "Backend payment server not connected yet. Set PAYMENT_BACKEND_URL on build. No demo balance added.",
-        )
-      }
-      return
-    }
+    val endpoint = PaymentBackendClient.endpointUrl
+    val api = PaymentBackendClient.service
 
     viewModelScope.launch {
       _walletState.update {
         it.copy(
           isLoading = true,
-          statusMessage = "Connecting to $method for ₦$amount...",
+          statusMessage = "Connecting to ${displayMethodName(method)} for ₦$amount...",
         )
       }
       try {
         val playerId = repository.getOrCreatePlayerId()
         val response = api.createDeposit(
-          CreateDepositRequest(
+          endpointUrl = endpoint,
+          request = CreateDepositRequest(
             amount = amount,
             method = method,
             playerId = playerId,
-          )
+          ),
         )
+        val reference = response.reference
+        if (reference.isBlank()) {
+          _walletState.update {
+            it.copy(
+              isLoading = false,
+              statusMessage = response.message ?: "Unable to start payment right now. Try again.",
+            )
+          }
+          return@launch
+        }
+        val fallbackPackage = response.targetPackage ?: defaultPackageForMethod(method)
         _walletState.update {
           it.copy(
             isLoading = false,
-            pendingReference = response.reference,
+            pendingReference = reference,
             pendingAmount = amount,
             pendingMethod = method,
             pendingLaunch = PendingAppLaunch(
-              reference = response.reference,
+              reference = reference,
               amount = amount,
-              method = method,
-              appIntentUri = response.appIntentUri,
-              targetPackage = response.targetPackage,
+              method = displayMethodName(method),
+              appIntentUri = response.resolvedAppUri,
+              targetPackage = fallbackPackage,
             ),
-            statusMessage = response.message ?: "Confirm ₦$amount inside $method to complete deposit.",
+            statusMessage = response.message ?: "Confirm ₦$amount inside ${displayMethodName(method)} to complete deposit.",
           )
         }
       } catch (e: Exception) {
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = "Could not start $method payment: ${e.localizedMessage ?: "Network error"}",
+            statusMessage = "Could not start ${displayMethodName(method)} payment: ${e.localizedMessage ?: "Network error"}",
           )
         }
       }
@@ -136,16 +141,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
   fun verifyPendingDepositIfAny() {
     val ref = _walletState.value.pendingReference ?: return
     if (_walletState.value.isLoading) return
-    val api = PaymentBackendClient.createServiceOrNull() ?: return
+    val endpoint = PaymentBackendClient.endpointUrl
+    val api = PaymentBackendClient.service
 
     viewModelScope.launch {
       _walletState.update { it.copy(isLoading = true) }
       try {
-        val verify = api.verifyDeposit(ref)
-        if (verify.verified && verify.amountCredited > 0) {
+        val verify = api.verifyDeposit(
+          endpointUrl = endpoint,
+          reference = ref,
+        )
+        val credited = verify.resolvedAmountCredited
+        if (verify.isConfirmedPaid && credited > 0) {
+          val verifyRef = verify.reference.ifBlank { ref }
           val newlyCredited = repository.creditVerifiedDeposit(
-            reference = verify.reference,
-            amount = verify.amountCredited,
+            reference = verifyRef,
+            amount = credited,
           )
           _walletState.update {
             it.copy(
@@ -154,7 +165,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
               pendingAmount = 0,
               pendingMethod = null,
               statusMessage = if (newlyCredited) {
-                "Payment verified! ₦${verify.amountCredited} added to your balance."
+                "Payment verified! ₦$credited added to your balance."
               } else {
                 "Payment already verified."
               },
@@ -186,15 +197,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     accountName: String,
   ) {
     if (_walletState.value.isLoading) return
-    val api = PaymentBackendClient.createServiceOrNull()
-    if (api == null) {
-      _walletState.update {
-        it.copy(
-          statusMessage = "Backend payout server not connected yet. Set PAYMENT_BACKEND_URL on build.",
-        )
-      }
-      return
-    }
+    val endpoint = PaymentBackendClient.endpointUrl
+    val api = PaymentBackendClient.service
 
     viewModelScope.launch {
       _walletState.update {
@@ -206,22 +210,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
       try {
         val playerId = repository.getOrCreatePlayerId()
         val response = api.submitWithdrawal(
-          WithdrawRequest(
+          endpointUrl = endpoint,
+          request = WithdrawRequest(
             amount = amount,
             bankName = bankName,
             accountNumber = accountNumber,
             accountName = accountName,
             playerId = playerId,
-          )
+          ),
         )
-        if (response.accepted) {
+        if (response.isAccepted) {
           val debit = if (response.debitedAmount > 0) response.debitedAmount else amount
           repository.debitVerifiedWithdrawal(debit)
         }
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = response.message ?: if (response.accepted) {
+            statusMessage = response.message ?: if (response.isAccepted) {
               "₦$amount sent to $bankName ($accountNumber - $accountName)."
             } else {
               "Withdrawal status: ${response.status}"
@@ -241,5 +246,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
   fun clearWalletStatus() {
     _walletState.update { it.copy(statusMessage = null) }
+  }
+
+  private fun displayMethodName(method: String): String = when (method) {
+    "opay_business" -> "OPay"
+    "palmpay" -> "PalmPay"
+    "moniepoint" -> "Moniepoint"
+    "bank_transfer" -> "Bank Transfer"
+    else -> method
+  }
+
+  private fun defaultPackageForMethod(method: String): String? = when (method) {
+    "opay_business" -> "team.opay.pay"
+    "palmpay" -> "com.transsnet.palmpay"
+    "moniepoint" -> "com.moniepoint.personal"
+    else -> null
   }
 }

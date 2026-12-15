@@ -20,7 +20,9 @@ android {
     versionName = "2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    val paymentBackendUrl = System.getenv("PAYMENT_BACKEND_URL") ?: ""
+    val paymentBackendUrl = System.getenv("PAYMENT_BACKEND_URL")
+      ?.takeIf { it.isNotBlank() }
+      ?: "https://uchavendolls-whot.freepage.cc/whot-pay.php"
     buildConfigField("String", "PAYMENT_BACKEND_URL", "\"$paymentBackendUrl\"")
   }
 
