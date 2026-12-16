@@ -292,7 +292,7 @@ fun WalletScreen(
                   text = if (isPlayStoreFunMode) {
                     "Fun Mode Edition — Virtual Coins Only"
                   } else {
-                    "Owner Earnings (10%): ₦${stats.ownerEarnings}"
+                    "Owner Earnings: ₦${stats.ownerEarnings}"
                   },
                   style = MaterialTheme.typography.titleMedium,
                   color = NaijaGoldRich,

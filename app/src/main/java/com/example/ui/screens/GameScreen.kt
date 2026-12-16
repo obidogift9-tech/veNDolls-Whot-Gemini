@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.MatchOutcome
 import com.example.game.WhotGameViewModel
+import com.example.model.MatchResult
 import com.example.model.WhotShape
 import com.example.ui.components.NaijaFeltBackdrop
 import com.example.ui.components.VendollsTopBar
@@ -450,17 +451,27 @@ private fun MatchOutcomeDialog(
   onPlayAgain: () -> Unit,
   onBackToDashboard: () -> Unit,
 ) {
-  val bodyText = if (outcome.playerWon) {
-    if (outcome.stake == 0) {
-      "You win! Wins now: ${outcome.newWins}.\nNo money - FREE game."
+  val titleText = when (outcome.result) {
+    MatchResult.PLAYER_WIN -> if (outcome.stake > 0) "You Win ₦${outcome.winnerPayout}" else "You Win!"
+    MatchResult.HOUSE_WIN -> "House Wins"
+    MatchResult.DRAW -> "Match Draw"
+  }
+
+  val bodyText = when (outcome.result) {
+    MatchResult.PLAYER_WIN -> if (outcome.stake == 0) {
+      "Wins now: ${outcome.newWins}.\nNo money - FREE game."
     } else {
-      "YOU WIN ₦${outcome.winnerPayout}!\nOwner Commission: ₦${outcome.ownerCommission}\nYour Balance now: ₦${outcome.newBalance}"
+      "Pot: ₦${outcome.pot} (Player ₦${outcome.stake} + House ₦${outcome.stake})\nYou Win ₦${outcome.winnerPayout} (90%)\nOwner Earnings: +₦${outcome.ownerEarningsAdded} (10%)\nYour Balance now: ₦${outcome.newBalance}"
     }
-  } else {
-    if (outcome.stake == 0) {
-      "Computer win this one. Try again."
+    MatchResult.HOUSE_WIN -> if (outcome.stake == 0) {
+      "House Wins this round. Try again."
     } else {
-      "Computer win. You lose ₦${outcome.stake}.\nOwner take ₦${outcome.ownerCommission} commission.\nYour Balance now: ₦${outcome.newBalance}"
+      "House Wins! Pot ₦${outcome.pot} (100%) goes to Owner Earnings.\nYou staked ₦${outcome.stake}.\nYour Balance now: ₦${outcome.newBalance}"
+    }
+    MatchResult.DRAW -> if (outcome.stake == 0) {
+      "No playable cards left. Match ended in a draw."
+    } else {
+      "No playable cards left.\nStake ₦${outcome.stake} returned to your balance.\nOwner Earnings: ₦0\nYour Balance now: ₦${outcome.newBalance}"
     }
   }
 
@@ -469,9 +480,9 @@ private fun MatchOutcomeDialog(
     containerColor = RoyalPurple,
     title = {
       Text(
-        text = if (outcome.playerWon) "YOU WIN!" else "COMPUTER WIN",
+        text = titleText,
         style = MaterialTheme.typography.headlineMedium,
-        color = if (outcome.playerWon) NaijaGold else CrispWhite,
+        color = if (outcome.result == MatchResult.PLAYER_WIN) NaijaGold else CrispWhite,
       )
     },
     text = {

@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.MatchResult
+import com.example.model.MatchSettlement
 import com.example.model.PlayerStats
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -72,7 +74,7 @@ class PlayerStatsRepository(private val context: Context) {
     }
   }
 
-  suspend fun recordMatchResult(stake: Int, playerWon: Boolean): PlayerStats {
+  suspend fun recordMatchResult(stake: Int, result: MatchResult): PlayerStats {
     var updated = PlayerStats()
     context.whotDataStore.edit { prefs ->
       val curWins = prefs[Keys.WINS] ?: 0
@@ -80,31 +82,25 @@ class PlayerStatsRepository(private val context: Context) {
       val curBal = prefs[Keys.BALANCE] ?: 0
       val curOwner = prefs[Keys.OWNER_EARNINGS] ?: 0
 
-      val nextWins = curWins + if (playerWon) 1 else 0
+      val nextWins = curWins + if (result == MatchResult.PLAYER_WIN) 1 else 0
       val nextGames = curGames + 1
-      var nextBal = curBal
-      var nextOwner = curOwner
-
-      if (stake > 0) {
-        nextBal = (curBal - stake).coerceAtLeast(0)
-        val commission = (stake * 2 * 0.1).toInt()
-        val winnerGets = (stake * 2 * 0.9).toInt()
-        nextOwner = curOwner + commission
-        if (playerWon) {
-          nextBal += winnerGets
-        }
-      }
+      val settlement = MatchSettlement.calculate(
+        currentBalance = curBal,
+        currentOwnerEarnings = curOwner,
+        stake = stake,
+        result = result,
+      )
 
       prefs[Keys.WINS] = nextWins
       prefs[Keys.GAMES] = nextGames
-      prefs[Keys.BALANCE] = nextBal
-      prefs[Keys.OWNER_EARNINGS] = nextOwner
+      prefs[Keys.BALANCE] = settlement.nextBalance
+      prefs[Keys.OWNER_EARNINGS] = settlement.nextOwnerEarnings
 
       updated = PlayerStats(
         wins = nextWins,
         games = nextGames,
-        balance = nextBal,
-        ownerEarnings = nextOwner,
+        balance = settlement.nextBalance,
+        ownerEarnings = settlement.nextOwnerEarnings,
       )
     }
     return updated

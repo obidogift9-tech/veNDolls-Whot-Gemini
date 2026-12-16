@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.PlayerStatsRepository
+import com.example.model.MatchResult
+import com.example.model.MatchSettlement
 import com.example.model.PlayerStats
 import com.example.model.StakeTier
 import com.example.model.WhotCard
@@ -17,13 +19,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class MatchOutcome(
-  val playerWon: Boolean,
+  val result: MatchResult,
   val stake: Int,
+  val pot: Int,
   val newWins: Int,
   val newBalance: Int,
-  val ownerCommission: Int,
+  val ownerEarningsAdded: Int,
   val winnerPayout: Int,
-)
+) {
+  val playerWon: Boolean get() = result == MatchResult.PLAYER_WIN
+}
 
 data class GameUiState(
   val stake: Int = 0,
@@ -57,6 +62,7 @@ class WhotGameViewModel(
   private var isPlayerTurn: Boolean = true
   private var isFinished: Boolean = false
   private var awaitingShapeChoice: Boolean = false
+  private var consecutiveEmptyPasses: Int = 0
 
   init {
     startNewGame()
@@ -83,6 +89,7 @@ class WhotGameViewModel(
       isPlayerTurn = true
       isFinished = false
       awaitingShapeChoice = false
+      consecutiveEmptyPasses = 0
 
       val tier = StakeTier(stake)
       val openingMsg = if (stake == 0) {
@@ -137,9 +144,10 @@ class WhotGameViewModel(
     topCard?.let { discardHistory.add(it) }
     topCard = card
     calledShape = null
+    consecutiveEmptyPasses = 0
 
     if (playerHand.isEmpty()) {
-      finishMatch(playerWon = true)
+      finishMatch(MatchResult.PLAYER_WIN)
       return
     }
 
@@ -188,11 +196,21 @@ class WhotGameViewModel(
     if (!isPlayerTurn || isFinished || awaitingShapeChoice) return
     val drawn = drawCardsFor(playerHand, 1)
     if (drawn == 0) {
+      if (playerHand.any { canPlay(it) }) {
+        publishState("Draw pile empty — play a matching card from your hand.")
+        return
+      }
+      consecutiveEmptyPasses++
+      if (consecutiveEmptyPasses >= 2) {
+        finishMatch(MatchResult.DRAW)
+        return
+      }
       isPlayerTurn = false
       publishState("Draw pile finish. Computer turn.")
       scheduleComputerTurn()
       return
     }
+    consecutiveEmptyPasses = 0
     isPlayerTurn = false
     publishState("You DRAW 1 card. Computer turn...")
     scheduleComputerTurn()
@@ -206,13 +224,19 @@ class WhotGameViewModel(
       val pick = chooseComputerCard()
       if (pick == null) {
         val drawn = drawCardsFor(computerHand, 1)
-        isPlayerTurn = true
-        val msg = if (drawn > 0) {
-          "Computer no get card - e DRAW 1. Your turn."
-        } else {
-          "Draw pile finish. Your turn."
+        if (drawn == 0) {
+          consecutiveEmptyPasses++
+          if (consecutiveEmptyPasses >= 2 && playerHand.none { canPlay(it) }) {
+            finishMatch(MatchResult.DRAW)
+            return@launch
+          }
+          isPlayerTurn = true
+          publishState("Draw pile finish. Your turn.")
+          return@launch
         }
-        publishState(msg)
+        consecutiveEmptyPasses = 0
+        isPlayerTurn = true
+        publishState("Computer no get card - e DRAW 1. Your turn.")
         return@launch
       }
 
@@ -220,9 +244,10 @@ class WhotGameViewModel(
       topCard?.let { discardHistory.add(it) }
       topCard = pick
       calledShape = null
+      consecutiveEmptyPasses = 0
 
       if (computerHand.isEmpty()) {
-        finishMatch(playerWon = false)
+        finishMatch(MatchResult.HOUSE_WIN)
         return@launch
       }
 
@@ -295,22 +320,34 @@ class WhotGameViewModel(
     return drawn
   }
 
-  private fun finishMatch(playerWon: Boolean) {
+  private fun finishMatch(result: MatchResult) {
     isFinished = true
     isPlayerTurn = false
     awaitingShapeChoice = false
 
     viewModelScope.launch {
-      val updatedStats = repository.recordMatchResult(stake = stake, playerWon = playerWon)
-      val tier = StakeTier(stake)
-      val outcome = MatchOutcome(
-        playerWon = playerWon,
+      val currentStats = repository.playerStatsFlow.first()
+      val settlement = MatchSettlement.calculate(
+        currentBalance = currentStats.balance,
+        currentOwnerEarnings = currentStats.ownerEarnings,
         stake = stake,
+        result = result,
+      )
+      val updatedStats = repository.recordMatchResult(stake = stake, result = result)
+      val outcome = MatchOutcome(
+        result = result,
+        stake = stake,
+        pot = settlement.pot,
         newWins = updatedStats.wins,
         newBalance = updatedStats.balance,
-        ownerCommission = tier.ownerCommission,
-        winnerPayout = tier.winnerPayout,
+        ownerEarningsAdded = settlement.ownerEarningsAdded,
+        winnerPayout = settlement.playerPayout,
       )
+      val bannerText = when (result) {
+        MatchResult.PLAYER_WIN -> if (stake > 0) "You Win ₦${settlement.playerPayout}" else "You Win!"
+        MatchResult.HOUSE_WIN -> "House Wins"
+        MatchResult.DRAW -> "Match Draw"
+      }
       _uiState.update {
         it.copy(
           playerHand = playerHand.toList(),
@@ -322,7 +359,7 @@ class WhotGameViewModel(
           isFinished = true,
           awaitingShapeChoice = false,
           playerWinsCount = updatedStats.wins,
-          statusMessage = if (playerWon) "YOU WIN!" else "COMPUTER WIN",
+          statusMessage = bannerText,
           outcome = outcome,
         )
       }
