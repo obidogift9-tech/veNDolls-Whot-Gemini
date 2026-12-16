@@ -113,6 +113,15 @@ class PaymentProviderUnavailableException(
   message: String = "Payment server returned an unexpected response. Try again.",
 ) : Exception(message)
 
+@JsonClass(generateAdapter = true)
+data class AccountSyncRequest(
+  @Json(name = "action") val action: String = "sync-account",
+  @Json(name = "playerId") val playerId: String,
+  @Json(name = "phone") val phone: String,
+  @Json(name = "fullName") val fullName: String,
+  @Json(name = "pinHash") val pinHash: String,
+)
+
 interface PaymentApiService {
   @GET
   suspend fun getBalanceRaw(
@@ -151,6 +160,13 @@ interface PaymentApiService {
     @Url endpointUrl: String,
     @Query("action") action: String = "withdraw",
     @Body request: WithdrawRequest,
+  ): Response<ResponseBody>
+
+  @POST
+  suspend fun syncAccountRaw(
+    @Url endpointUrl: String,
+    @Query("action") action: String = "sync-account",
+    @Body request: AccountSyncRequest,
   ): Response<ResponseBody>
 }
 

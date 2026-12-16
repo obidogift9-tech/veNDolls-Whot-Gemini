@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -152,6 +153,23 @@ fun SoundToggleIconButton(
       imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
       contentDescription = if (soundEnabled) "Sound On" else "Sound Off",
       tint = if (soundEnabled) NaijaGold else CrispWhite.copy(alpha = 0.65f),
+    )
+  }
+}
+
+@Composable
+fun LogoutIconButton(
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  IconButton(
+    onClick = onClick,
+    modifier = modifier,
+  ) {
+    Icon(
+      imageVector = Icons.AutoMirrored.Filled.Logout,
+      contentDescription = "Logout",
+      tint = NaijaGold,
     )
   }
 }

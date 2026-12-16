@@ -85,6 +85,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.game.ProviderConnectionStatus
 import com.example.game.WalletUiState
 import com.example.model.PlayerStats
+import com.example.ui.components.LogoutIconButton
 import com.example.ui.components.NaijaFeltBackdrop
 import com.example.ui.components.SoundToggleIconButton
 import com.example.ui.components.VendollsTopBar
@@ -115,9 +116,12 @@ fun WalletScreen(
   stats: PlayerStats,
   walletState: WalletUiState,
   isPlayStoreFunMode: Boolean = false,
+  isLoggedIn: Boolean = true,
   soundEnabled: Boolean = true,
   onToggleSound: () -> Unit = {},
   onAnnounceWallet: () -> Unit = {},
+  onRequireLogin: () -> Unit = {},
+  onLogoutConfirmed: () -> Unit = {},
   onBackClick: () -> Unit,
   onCheckConnection: () -> Unit,
   onStartDeposit: (amount: Int, method: String) -> Unit,
@@ -132,9 +136,16 @@ fun WalletScreen(
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
+  var showLogoutConfirm by remember { mutableStateOf(false) }
 
-  LaunchedEffect(isPlayStoreFunMode) {
-    if (!isPlayStoreFunMode) {
+  LaunchedEffect(isLoggedIn) {
+    if (!isLoggedIn) {
+      onRequireLogin()
+    }
+  }
+
+  LaunchedEffect(isPlayStoreFunMode, isLoggedIn) {
+    if (isLoggedIn && !isPlayStoreFunMode) {
       onCheckConnection()
       onAnnounceWallet()
     }
@@ -238,6 +249,16 @@ fun WalletScreen(
     )
   }
 
+  if (showLogoutConfirm) {
+    LogoutConfirmDialog(
+      onConfirmYes = {
+        showLogoutConfirm = false
+        onLogoutConfirmed()
+      },
+      onDismissNo = { showLogoutConfirm = false },
+    )
+  }
+
   Scaffold(
     containerColor = Color.Transparent,
     contentWindowInsets = WindowInsets.safeDrawing,
@@ -249,6 +270,10 @@ fun WalletScreen(
           SoundToggleIconButton(
             soundEnabled = soundEnabled,
             onToggle = onToggleSound,
+          )
+          LogoutIconButton(
+            onClick = { showLogoutConfirm = true },
+            modifier = Modifier.testTag("wallet_logout_button"),
           )
         },
       )

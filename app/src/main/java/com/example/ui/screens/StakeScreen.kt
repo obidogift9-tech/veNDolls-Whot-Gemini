@@ -54,6 +54,8 @@ import kotlinx.coroutines.launch
 fun StakeScreen(
   balance: Int,
   isPlayStoreFunMode: Boolean = false,
+  isLoggedIn: Boolean = true,
+  onRequireLogin: () -> Unit = {},
   onBackClick: () -> Unit,
   onSelectStake: (Int) -> Unit,
   onOpenWallet: () -> Unit,
@@ -137,7 +139,9 @@ fun StakeScreen(
             val canAfford = tier.isFree || balance >= tier.amount
             ElevatedButton(
               onClick = {
-                if (!canAfford) {
+                if (!tier.isFree && !isLoggedIn) {
+                  onRequireLogin()
+                } else if (!canAfford) {
                   scope.launch {
                     val result = snackbarHostState.showSnackbar(
                       message = "Balance no reach. Go Wallet - Deposit first.",

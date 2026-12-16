@@ -5,9 +5,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.audio.WhotSoundManager
+import com.example.data.AuthActionResult
 import com.example.data.PlayerStatsRepository
+import com.example.model.AuthState
 import com.example.model.LeaderboardPlayer
 import com.example.model.PlayerStats
+import com.example.network.AccountSyncRequest
 import com.example.network.CreateDepositRequest
 import com.example.network.CreateDepositResponse
 import com.example.network.GetBalanceResponse
@@ -17,6 +20,7 @@ import com.example.network.PaymentProviderUnavailableException
 import com.example.network.VerifyDepositResponse
 import com.example.network.WithdrawRequest
 import com.example.network.WithdrawResponse
+import com.example.security.PinHasher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -68,10 +72,145 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     initialValue = true,
   )
 
+  val authState: StateFlow<AuthState> = repository.authStateFlow.stateIn(
+    scope = viewModelScope,
+    started = SharingStarted.Eagerly,
+    initialValue = AuthState(),
+  )
+
+  private val _authErrorMessage = MutableStateFlow<String?>(null)
+  val authErrorMessage: StateFlow<String?> = _authErrorMessage.asStateFlow()
+
+  private val _isAuthBusy = MutableStateFlow(false)
+  val isAuthBusy: StateFlow<Boolean> = _isAuthBusy.asStateFlow()
+
+  private val _welcomeBannerMessage = MutableStateFlow<String?>(null)
+  val welcomeBannerMessage: StateFlow<String?> = _welcomeBannerMessage.asStateFlow()
+
   init {
     viewModelScope.launch {
       repository.soundEnabledFlow.collect { enabled ->
         soundManager.setSoundEnabled(enabled)
+      }
+    }
+  }
+
+  fun clearAuthError() {
+    _authErrorMessage.value = null
+  }
+
+  fun clearWelcomeBanner() {
+    _welcomeBannerMessage.value = null
+  }
+
+  fun registerAccount(
+    fullName: String,
+    phone: String,
+    pin: String,
+    confirmPin: String,
+    onSuccess: () -> Unit,
+  ) {
+    if (_isAuthBusy.value) return
+    val cleanName = fullName.trim()
+    val cleanPhone = phone.trim()
+
+    when {
+      cleanName.isEmpty() -> {
+        _authErrorMessage.value = "Enter your full name."
+        return
+      }
+      !PinHasher.isValidNigerianPhone(cleanPhone) -> {
+        _authErrorMessage.value = "Phone number must be 11 digits."
+        return
+      }
+      !PinHasher.isValidPin(pin) -> {
+        _authErrorMessage.value = "PIN must be 4 digits."
+        return
+      }
+      pin != confirmPin -> {
+        _authErrorMessage.value = "PINs do not match."
+        return
+      }
+    }
+
+    viewModelScope.launch {
+      _isAuthBusy.value = true
+      _authErrorMessage.value = null
+      when (val result = repository.registerAccount(cleanName, cleanPhone, pin)) {
+        is AuthActionResult.Success -> {
+          val account = result.account
+          _isAuthBusy.value = false
+          _welcomeBannerMessage.value = "Welcome, ${account.fullName}!"
+          syncAccountBestEffort(account.playerId, account.phone, account.fullName, account.pinHash)
+          onSuccess()
+        }
+        is AuthActionResult.Error -> {
+          _isAuthBusy.value = false
+          _authErrorMessage.value = result.message
+        }
+      }
+    }
+  }
+
+  fun loginAccount(
+    phone: String,
+    pin: String,
+    onSuccess: () -> Unit,
+  ) {
+    if (_isAuthBusy.value) return
+    val cleanPhone = phone.trim()
+    if (!PinHasher.isValidNigerianPhone(cleanPhone) || !PinHasher.isValidPin(pin)) {
+      _authErrorMessage.value = "Wrong phone or PIN. Try again."
+      return
+    }
+
+    viewModelScope.launch {
+      _isAuthBusy.value = true
+      _authErrorMessage.value = null
+      when (val result = repository.loginAccount(cleanPhone, pin)) {
+        is AuthActionResult.Success -> {
+          val account = result.account
+          _isAuthBusy.value = false
+          _walletState.value = WalletUiState()
+          _welcomeBannerMessage.value = "Welcome back, ${account.fullName}"
+          syncAccountBestEffort(account.playerId, account.phone, account.fullName, account.pinHash)
+          onSuccess()
+        }
+        is AuthActionResult.Error -> {
+          _isAuthBusy.value = false
+          _authErrorMessage.value = result.message
+        }
+      }
+    }
+  }
+
+  fun logout(onLoggedOut: () -> Unit) {
+    viewModelScope.launch {
+      repository.logout()
+      _walletState.value = WalletUiState()
+      _welcomeBannerMessage.value = null
+      _authErrorMessage.value = null
+      onLoggedOut()
+    }
+  }
+
+  private fun syncAccountBestEffort(
+    playerId: String,
+    phone: String,
+    fullName: String,
+    pinHash: String,
+  ) {
+    viewModelScope.launch {
+      runCatching {
+        PaymentBackendClient.service.syncAccountRaw(
+          endpointUrl = PaymentBackendClient.endpointUrl,
+          request = AccountSyncRequest(
+            playerId = playerId,
+            phone = phone,
+            fullName = fullName,
+            pinHash = pinHash,
+          ),
+        )
       }
     }
   }
@@ -85,7 +224,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun announceWalletOpened() {
-    if (BuildConfig.PLAY_STORE_FUN_MODE) return
+    if (BuildConfig.PLAY_STORE_FUN_MODE || !authState.value.isLoggedIn) return
     viewModelScope.launch {
       val balance = repository.playerStatsFlow.first().balance
       soundManager.speak("Welcome to your Wallet. Your balance is $balance Naira.")
@@ -147,6 +286,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun startHiddenDeposit(amount: Int, method: String) {
+    if (!authState.value.isLoggedIn) {
+      _walletState.update { it.copy(statusMessage = "Please login first.") }
+      return
+    }
     if (_walletState.value.isLoading) return
     val endpoint = PaymentBackendClient.endpointUrl
     val api = PaymentBackendClient.service
@@ -317,6 +460,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun verifyPendingDepositIfAny() {
+    if (!authState.value.isLoggedIn) return
     val ref = _walletState.value.pendingReference ?: return
     if (_walletState.value.isLoading) return
     val endpoint = PaymentBackendClient.endpointUrl
@@ -418,6 +562,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     accountNumber: String,
     accountName: String,
   ) {
+    if (!authState.value.isLoggedIn) {
+      _walletState.update { it.copy(statusMessage = "Please login first.") }
+      return
+    }
     if (_walletState.value.isLoading) return
     val endpoint = PaymentBackendClient.endpointUrl
     val api = PaymentBackendClient.service

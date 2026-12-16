@@ -53,14 +53,16 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SplashScreen(
+  canProceed: Boolean = true,
   onFinished: () -> Unit,
 ) {
   val scale = remember { Animatable(0.85f) }
   val alpha = remember { Animatable(0f) }
   var hasNavigated by remember { mutableStateOf(false) }
+  var animDone by remember { mutableStateOf(false) }
 
   fun navigateOnce() {
-    if (!hasNavigated) {
+    if (!hasNavigated && canProceed) {
       hasNavigated = true
       onFinished()
     }
@@ -83,7 +85,14 @@ fun SplashScreen(
       )
     }
     delay(1100L)
+    animDone = true
     navigateOnce()
+  }
+
+  LaunchedEffect(canProceed, animDone) {
+    if (canProceed && animDone) {
+      navigateOnce()
+    }
   }
 
   Box(

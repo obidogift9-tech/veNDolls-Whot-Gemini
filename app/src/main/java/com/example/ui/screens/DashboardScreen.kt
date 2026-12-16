@@ -35,9 +35,16 @@ import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.PlayerStats
+import com.example.ui.components.LogoutIconButton
 import com.example.ui.components.NaijaFeltBackdrop
 import com.example.ui.components.SoundToggleIconButton
 import com.example.ui.components.StatBadgeCircle
@@ -73,16 +81,39 @@ import com.example.ui.theme.SoftWhite
 fun DashboardScreen(
   stats: PlayerStats,
   soundEnabled: Boolean = true,
+  welcomeMessage: String? = null,
+  onClearWelcome: () -> Unit = {},
   onToggleSound: () -> Unit = {},
+  onLogoutConfirmed: () -> Unit = {},
   onPlayClick: () -> Unit,
   onRulesClick: () -> Unit,
   onLeaderboardClick: () -> Unit,
   onWalletClick: () -> Unit,
   onPrivacyClick: () -> Unit,
 ) {
+  val snackbarHostState = remember { SnackbarHostState() }
+  var showLogoutConfirm by remember { mutableStateOf(false) }
+
+  LaunchedEffect(welcomeMessage) {
+    val msg = welcomeMessage ?: return@LaunchedEffect
+    snackbarHostState.showSnackbar(msg)
+    onClearWelcome()
+  }
+
+  if (showLogoutConfirm) {
+    LogoutConfirmDialog(
+      onConfirmYes = {
+        showLogoutConfirm = false
+        onLogoutConfirmed()
+      },
+      onDismissNo = { showLogoutConfirm = false },
+    )
+  }
+
   Scaffold(
     containerColor = Color.Transparent,
     contentWindowInsets = WindowInsets.safeDrawing,
+    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     topBar = {
       VendollsTopBar(
         title = stringResource(R.string.app_name),
@@ -90,6 +121,10 @@ fun DashboardScreen(
           SoundToggleIconButton(
             soundEnabled = soundEnabled,
             onToggle = onToggleSound,
+          )
+          LogoutIconButton(
+            onClick = { showLogoutConfirm = true },
+            modifier = Modifier.testTag("home_logout_button"),
           )
         },
       )

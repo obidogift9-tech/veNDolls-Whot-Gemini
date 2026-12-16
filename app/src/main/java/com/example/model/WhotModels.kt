@@ -56,6 +56,25 @@ data class PlayerStats(
   val ownerEarnings: Int = 0,
 )
 
+data class UserAccount(
+  val fullName: String,
+  val phone: String,
+  val pinHash: String,
+  val playerId: String,
+  val wins: Int = 0,
+  val games: Int = 0,
+  val balance: Int = 0,
+  val ownerEarnings: Int = 0,
+  val verifiedRefs: Set<String> = emptySet(),
+)
+
+data class AuthState(
+  val isLoaded: Boolean = false,
+  val hasRegisteredAccount: Boolean = false,
+  val isLoggedIn: Boolean = false,
+  val currentAccount: UserAccount? = null,
+)
+
 data class StakeTier(
   val amount: Int,
 ) {
