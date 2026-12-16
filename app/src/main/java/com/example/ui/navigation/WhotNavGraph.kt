@@ -9,6 +9,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.BuildConfig
 import com.example.game.AppViewModel
 import com.example.game.WhotGameViewModel
 import com.example.ui.screens.DashboardScreen
@@ -38,6 +39,7 @@ fun WhotNavGraph(appViewModel: AppViewModel) {
   val navController = rememberNavController()
   val stats by appViewModel.stats.collectAsStateWithLifecycle()
   val leaderboard by appViewModel.leaderboard.collectAsStateWithLifecycle()
+  val isPlayStoreFunMode = BuildConfig.PLAY_STORE_FUN_MODE
 
   NavHost(
     navController = navController,
@@ -78,6 +80,7 @@ fun WhotNavGraph(appViewModel: AppViewModel) {
     composable(WhotRoutes.ROUTE_STAKES) {
       StakeScreen(
         balance = stats.balance,
+        isPlayStoreFunMode = isPlayStoreFunMode,
         onBackClick = { navController.popBackStack() },
         onSelectStake = { stake ->
           navController.navigate(WhotRoutes.gameRoute(stake)) {
@@ -131,7 +134,9 @@ fun WhotNavGraph(appViewModel: AppViewModel) {
       WalletScreen(
         stats = stats,
         walletState = walletState,
+        isPlayStoreFunMode = isPlayStoreFunMode,
         onBackClick = { navController.popBackStack() },
+        onCheckConnection = { appViewModel.checkWalletConnection() },
         onStartDeposit = { amount, method -> appViewModel.startHiddenDeposit(amount, method) },
         onDismissCheckout = { appViewModel.dismissCheckoutSheet() },
         onConsumePendingLaunch = { appViewModel.consumePendingLaunch() },

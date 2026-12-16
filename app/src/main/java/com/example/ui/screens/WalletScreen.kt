@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -80,6 +82,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.game.ProviderConnectionStatus
 import com.example.game.WalletUiState
 import com.example.model.PlayerStats
 import com.example.ui.components.NaijaFeltBackdrop
@@ -110,7 +113,9 @@ private data class DepositChannel(
 fun WalletScreen(
   stats: PlayerStats,
   walletState: WalletUiState,
+  isPlayStoreFunMode: Boolean = false,
   onBackClick: () -> Unit,
+  onCheckConnection: () -> Unit,
   onStartDeposit: (amount: Int, method: String) -> Unit,
   onDismissCheckout: () -> Unit,
   onConsumePendingLaunch: () -> Unit,
@@ -123,6 +128,12 @@ fun WalletScreen(
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
+
+  LaunchedEffect(isPlayStoreFunMode) {
+    if (!isPlayStoreFunMode) {
+      onCheckConnection()
+    }
+  }
 
   val amounts = remember { listOf(100, 200, 500, 1000) }
   val depositChannels = remember {
@@ -167,7 +178,7 @@ fun WalletScreen(
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
-      if (event == Lifecycle.Event.ON_RESUME) {
+      if (event == Lifecycle.Event.ON_RESUME && !isPlayStoreFunMode) {
         onVerifyPendingDeposit()
       }
     }
@@ -258,13 +269,13 @@ fun WalletScreen(
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
               Text(
-                text = "YOUR BALANCE",
+                text = if (isPlayStoreFunMode) "VIRTUAL COINS" else "YOUR BALANCE",
                 style = MaterialTheme.typography.labelLarge,
                 color = RoyalPurple.copy(alpha = 0.75f),
               )
               Spacer(modifier = Modifier.height(6.dp))
               Text(
-                text = "₦${stats.balance}",
+                text = if (isPlayStoreFunMode) "${stats.balance} Coins" else "₦${stats.balance}",
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 36.sp,
@@ -277,7 +288,11 @@ fun WalletScreen(
                 color = RoyalPurple.copy(alpha = 0.08f),
               ) {
                 Text(
-                  text = "Owner Earnings (10%): ₦${stats.ownerEarnings}",
+                  text = if (isPlayStoreFunMode) {
+                    "Fun Mode Edition — Virtual Coins Only"
+                  } else {
+                    "Owner Earnings (10%): ₦${stats.ownerEarnings}"
+                  },
                   style = MaterialTheme.typography.titleMedium,
                   color = NaijaGoldRich,
                   modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -288,6 +303,28 @@ fun WalletScreen(
 
           Spacer(modifier = Modifier.height(20.dp))
 
+          if (isPlayStoreFunMode) {
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(18.dp),
+              color = RoyalPurple,
+              border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.4f)),
+            ) {
+              Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                  text = "FUN MODE - Virtual Coins",
+                  style = MaterialTheme.typography.titleMedium,
+                  color = NaijaGold,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                  text = "This Play Store edition uses free virtual coins only for entertainment. No real-money deposits or cash withdrawals are enabled here.",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = CrispWhite,
+                )
+              }
+            }
+          } else {
           // DEPOSIT SECTION
           Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -306,12 +343,21 @@ fun WalletScreen(
                   style = MaterialTheme.typography.titleMedium,
                   color = NaijaGold,
                 )
-                if (walletState.isLoading) {
-                  CircularProgressIndicator(
-                    color = NaijaGold,
-                    strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(20.dp),
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  ConnectionStatusBadge(
+                    status = walletState.connectionStatus,
+                    onRetry = onCheckConnection,
                   )
+                  if (walletState.isLoading) {
+                    CircularProgressIndicator(
+                      color = NaijaGold,
+                      strokeWidth = 2.5.dp,
+                      modifier = Modifier.size(20.dp),
+                    )
+                  }
                 }
               }
 
@@ -597,9 +643,39 @@ fun WalletScreen(
               modifier = Modifier.padding(14.dp),
             )
           }
+          }
         }
       }
     }
+  }
+}
+
+@Composable
+private fun ConnectionStatusBadge(
+  status: ProviderConnectionStatus,
+  onRetry: () -> Unit,
+) {
+  val (label, bgColor, textColor) = when (status) {
+    ProviderConnectionStatus.CONNECTED -> Triple("CONNECTED", Color(0xFF1B5E20), Color(0xFFB9F6CA))
+    ProviderConnectionStatus.CHECKING -> Triple("CHECKING", RoyalPurpleContainer, NaijaGoldSoft)
+    ProviderConnectionStatus.DISCONNECTED -> Triple("SETUP NEEDED", Color(0xFF5D4037), NaijaGoldSoft)
+    ProviderConnectionStatus.ERROR -> Triple("RETRY", Color(0xFF5D4037), NaijaGoldSoft)
+  }
+  Surface(
+    onClick = onRetry,
+    enabled = status != ProviderConnectionStatus.CONNECTED && status != ProviderConnectionStatus.CHECKING,
+    shape = RoundedCornerShape(8.dp),
+    color = bgColor,
+    border = BorderStroke(1.dp, textColor.copy(alpha = 0.45f)),
+    modifier = Modifier.testTag("deposit_connection_status"),
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall,
+      fontWeight = FontWeight.Bold,
+      color = textColor,
+      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+    )
   }
 }
 
@@ -655,10 +731,15 @@ private fun HiddenPaymentCheckoutDialog(
             .weight(1f),
           factory = { ctx ->
             WebView(ctx).apply {
+              CookieManager.getInstance().setAcceptCookie(true)
+              CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
               settings.javaScriptEnabled = true
               settings.domStorageEnabled = true
+              settings.javaScriptCanOpenWindowsAutomatically = true
+              settings.setSupportMultipleWindows(false)
               settings.allowFileAccess = false
               settings.allowContentAccess = false
+              webChromeClient = WebChromeClient()
               webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
                   view: WebView?,
@@ -682,6 +763,28 @@ private fun HiddenPaymentCheckoutDialog(
             }
           },
         )
+
+        Surface(color = RoyalPurple) {
+          Button(
+            onClick = onClose,
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(12.dp)
+              .height(48.dp)
+              .testTag("done_verify_checkout_button"),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = NaijaGold,
+              contentColor = RoyalPurpleDeep,
+            ),
+          ) {
+            Text(
+              text = "I Have Paid - Verify ₦$amount",
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.ExtraBold,
+            )
+          }
+        }
       }
     }
   }

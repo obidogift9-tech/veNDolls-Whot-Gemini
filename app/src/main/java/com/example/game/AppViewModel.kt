@@ -7,6 +7,8 @@ import com.example.data.PlayerStatsRepository
 import com.example.model.LeaderboardPlayer
 import com.example.model.PlayerStats
 import com.example.network.CreateDepositRequest
+import com.example.network.CreateDepositResponse
+import com.example.network.GetBalanceResponse
 import com.example.network.PaymentBackendClient
 import com.example.network.PaymentJsonParser
 import com.example.network.PaymentProviderUnavailableException
@@ -21,6 +23,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import okhttp3.ResponseBody
+import retrofit2.Response
+import java.io.IOException
+
+enum class ProviderConnectionStatus {
+  CHECKING,
+  CONNECTED,
+  DISCONNECTED,
+  ERROR,
+}
 
 data class PendingAppLaunch(
   val reference: String,
@@ -33,6 +45,7 @@ data class PendingAppLaunch(
 
 data class WalletUiState(
   val isLoading: Boolean = false,
+  val connectionStatus: ProviderConnectionStatus = ProviderConnectionStatus.CHECKING,
   val pendingReference: String? = null,
   val pendingAmount: Int = 0,
   val pendingMethod: String? = null,
@@ -72,6 +85,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
   private val _walletState = MutableStateFlow(WalletUiState())
   val walletState: StateFlow<WalletUiState> = _walletState.asStateFlow()
 
+  fun checkWalletConnection() {
+    val endpoint = PaymentBackendClient.endpointUrl
+    val api = PaymentBackendClient.service
+
+    viewModelScope.launch {
+      _walletState.update { it.copy(connectionStatus = ProviderConnectionStatus.CHECKING) }
+      try {
+        val playerId = repository.getOrCreatePlayerId()
+        val httpResponse = api.getBalanceRaw(
+          endpointUrl = endpoint,
+          action = "get-balance",
+          playerId = playerId,
+        )
+        val rawText = extractBodyText(httpResponse)
+        val balanceResponse = PaymentJsonParser.parseLenient<GetBalanceResponse>(rawText)
+        val nextStatus = if (httpResponse.isSuccessful && balanceResponse.ok && balanceResponse.keyConnected) {
+          ProviderConnectionStatus.CONNECTED
+        } else {
+          ProviderConnectionStatus.DISCONNECTED
+        }
+        _walletState.update { it.copy(connectionStatus = nextStatus) }
+      } catch (_: Exception) {
+        _walletState.update { it.copy(connectionStatus = ProviderConnectionStatus.ERROR) }
+      }
+    }
+  }
+
   fun startHiddenDeposit(amount: Int, method: String) {
     if (_walletState.value.isLoading) return
     val endpoint = PaymentBackendClient.endpointUrl
@@ -86,28 +126,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
       }
       try {
         val playerId = repository.getOrCreatePlayerId()
-        val email = "${playerId.take(12)}@vendollswhot.app"
-        val httpResponse = api.createDepositRaw(
-          endpointUrl = endpoint,
-          request = CreateDepositRequest(
+        val emailLocal = playerId.replace("-", "").take(12).ifBlank { "player" }
+        val email = "$emailLocal@vendollswhot.app"
+
+        var (httpResponse, response) = callInitialize(
+          api = api,
+          endpoint = endpoint,
+          action = "initialize",
+          amount = amount,
+          method = method,
+          playerId = playerId,
+          email = email,
+        )
+
+        if (response.status.equals("unknown_action", ignoreCase = true)) {
+          val fallback = callInitialize(
+            api = api,
+            endpoint = endpoint,
+            action = "start-deposit",
             amount = amount,
             method = method,
             playerId = playerId,
             email = email,
-          ),
-        )
-        val rawText = if (httpResponse.isSuccessful) {
-          httpResponse.body()?.string()
-        } else {
-          httpResponse.errorBody()?.string()
+          )
+          httpResponse = fallback.first
+          response = fallback.second
         }
-        val response = PaymentJsonParser.parseLenient<com.example.network.CreateDepositResponse>(rawText)
 
-        if (!httpResponse.isSuccessful || response.ok == false || response.status.equals("not_connected", ignoreCase = true)) {
+        if (!httpResponse.isSuccessful || response.ok == false) {
           _walletState.update {
             it.copy(
               isLoading = false,
-              statusMessage = sanitizeMessage(response.message) ?: "Payment provider not connected yet.",
+              statusMessage = sanitizeMessage(response.message)
+                ?: "Unable to start payment right now (HTTP ${httpResponse.code()}). Try again.",
             )
           }
           return@launch
@@ -120,7 +171,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
           _walletState.update {
             it.copy(
               isLoading = false,
-              statusMessage = sanitizeMessage(response.message) ?: "Payment provider not connected yet.",
+              statusMessage = sanitizeMessage(response.message)
+                ?: "Unable to start payment right now. Try again.",
             )
           }
           return@launch
@@ -130,6 +182,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _walletState.update {
           it.copy(
             isLoading = false,
+            connectionStatus = ProviderConnectionStatus.CONNECTED,
             pendingReference = reference,
             pendingAmount = amount,
             pendingMethod = method,
@@ -149,22 +202,67 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             statusMessage = null,
           )
         }
-      } catch (_: PaymentProviderUnavailableException) {
+      } catch (e: PaymentProviderUnavailableException) {
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = "Payment provider not connected yet.",
+            statusMessage = e.message ?: "Payment server returned an unexpected response. Try again.",
+          )
+        }
+      } catch (_: IOException) {
+        _walletState.update {
+          it.copy(
+            isLoading = false,
+            statusMessage = "Could not reach payment server. Check your internet connection and try again.",
           )
         }
       } catch (_: Exception) {
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = "Payment provider not connected yet.",
+            statusMessage = "Unable to start payment right now. Try again.",
           )
         }
       }
     }
+  }
+
+  private suspend fun callInitialize(
+    api: com.example.network.PaymentApiService,
+    endpoint: String,
+    action: String,
+    amount: Int,
+    method: String,
+    playerId: String,
+    email: String,
+  ): Pair<Response<ResponseBody>, CreateDepositResponse> {
+    var httpResponse = api.createDepositRaw(
+      endpointUrl = endpoint,
+      action = action,
+      request = CreateDepositRequest(
+        action = action,
+        amount = amount,
+        method = method,
+        playerId = playerId,
+        email = email,
+      ),
+    )
+    var rawText = extractBodyText(httpResponse)
+
+    if (PaymentJsonParser.extractJsonCandidate(rawText) == null) {
+      httpResponse = api.createDepositGet(
+        endpointUrl = endpoint,
+        action = action,
+        amount = amount,
+        method = method,
+        playerId = playerId,
+        email = email,
+      )
+      rawText = extractBodyText(httpResponse)
+    }
+
+    val parsed = PaymentJsonParser.parseLenient<CreateDepositResponse>(rawText)
+    return httpResponse to parsed
   }
 
   fun dismissCheckoutSheet() {
@@ -189,21 +287,40 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     if (_walletState.value.isLoading) return
     val endpoint = PaymentBackendClient.endpointUrl
     val api = PaymentBackendClient.service
+    val pendingAmt = _walletState.value.pendingAmount
 
     viewModelScope.launch {
       _walletState.update { it.copy(isLoading = true) }
       try {
-        val httpResponse = api.verifyDepositRaw(
+        val playerId = repository.getOrCreatePlayerId()
+        var httpResponse = api.verifyDepositRaw(
           endpointUrl = endpoint,
+          action = "verify",
           reference = ref,
+          playerId = playerId,
         )
-        val rawText = if (httpResponse.isSuccessful) {
-          httpResponse.body()?.string()
-        } else {
-          httpResponse.errorBody()?.string()
+        var rawText = extractBodyText(httpResponse)
+        var verify = PaymentJsonParser.parseLenient<VerifyDepositResponse>(rawText)
+
+        if (verify.status.equals("unknown_action", ignoreCase = true)) {
+          httpResponse = api.verifyDepositRaw(
+            endpointUrl = endpoint,
+            action = "confirm-deposit",
+            reference = ref,
+            playerId = playerId,
+          )
+          rawText = extractBodyText(httpResponse)
+          verify = PaymentJsonParser.parseLenient<VerifyDepositResponse>(rawText)
         }
-        val verify = PaymentJsonParser.parseLenient<VerifyDepositResponse>(rawText)
-        val credited = verify.resolvedAmountCredited
+
+        val credited = if (verify.resolvedAmountCredited > 0) {
+          verify.resolvedAmountCredited
+        } else if (verify.isConfirmedPaid && pendingAmt > 0) {
+          pendingAmt
+        } else {
+          0
+        }
+
         if (verify.isConfirmedPaid && credited > 0) {
           val verifyRef = verify.reference.ifBlank { ref }
           val newlyCredited = repository.creditVerifiedDeposit(
@@ -232,11 +349,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             )
           }
         }
+      } catch (e: PaymentProviderUnavailableException) {
+        _walletState.update {
+          it.copy(
+            isLoading = false,
+            statusMessage = e.message ?: "Payment server returned an unexpected response. Try again.",
+          )
+        }
+      } catch (_: IOException) {
+        _walletState.update {
+          it.copy(
+            isLoading = false,
+            statusMessage = "Could not reach payment server. Check your internet connection and try again.",
+          )
+        }
       } catch (_: Exception) {
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = "Payment provider not connected yet.",
+            statusMessage = "Payment not confirmed yet. Try again.",
           )
         }
       }
@@ -272,18 +403,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             playerId = playerId,
           ),
         )
-        val rawText = if (httpResponse.isSuccessful) {
-          httpResponse.body()?.string()
-        } else {
-          httpResponse.errorBody()?.string()
-        }
+        val rawText = extractBodyText(httpResponse)
         val response = PaymentJsonParser.parseLenient<WithdrawResponse>(rawText)
 
-        if (!httpResponse.isSuccessful || response.status.equals("not_connected", ignoreCase = true)) {
+        if (!httpResponse.isSuccessful) {
           _walletState.update {
             it.copy(
               isLoading = false,
-              statusMessage = sanitizeMessage(response.message) ?: "Payment provider not connected yet.",
+              statusMessage = sanitizeMessage(response.message)
+                ?: "Withdrawal request failed (HTTP ${httpResponse.code()}). Try again.",
             )
           }
           return@launch
@@ -299,15 +427,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             statusMessage = sanitizeMessage(response.message) ?: if (response.isAccepted) {
               "₦$amount sent to $bankName ($accountNumber - $accountName)."
             } else {
-              "Payment provider not connected yet."
+              "Withdrawal could not be processed right now."
             },
+          )
+        }
+      } catch (e: PaymentProviderUnavailableException) {
+        _walletState.update {
+          it.copy(
+            isLoading = false,
+            statusMessage = e.message ?: "Payment server returned an unexpected response. Try again.",
+          )
+        }
+      } catch (_: IOException) {
+        _walletState.update {
+          it.copy(
+            isLoading = false,
+            statusMessage = "Could not reach payment server. Check your internet connection and try again.",
           )
         }
       } catch (_: Exception) {
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = "Payment provider not connected yet.",
+            statusMessage = "Withdrawal could not be processed right now. Try again.",
           )
         }
       }
@@ -318,12 +460,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     _walletState.update { it.copy(statusMessage = null) }
   }
 
+  private fun extractBodyText(httpResponse: Response<ResponseBody>): String? {
+    return if (httpResponse.isSuccessful) {
+      httpResponse.body()?.string()
+    } else {
+      httpResponse.errorBody()?.string()
+    }
+  }
+
   private fun sanitizeMessage(raw: String?): String? {
     val msg = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    if (msg.contains("paystack", ignoreCase = true) || msg.contains("http", ignoreCase = true)) {
-      return null
+    if (msg.contains("not connected", ignoreCase = true)) {
+      return "Unable to start payment right now. Try again."
     }
-    return msg
+    val cleaned = msg
+      .replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), "")
+      .replace(Regex("\\bpaystack\\b", RegexOption.IGNORE_CASE), "payment provider")
+      .trim()
+    return cleaned.takeIf { it.isNotEmpty() }
   }
 
   private fun displayMethodName(method: String): String = when (method) {

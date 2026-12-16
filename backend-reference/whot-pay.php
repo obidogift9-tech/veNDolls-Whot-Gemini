@@ -9,11 +9,13 @@ ob_start();
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 
-// Keep your secret key ONLY on your hosting server (never inside the Android app).
-// Put it in a separate whot-key.php file next to whot-pay.php, OR directly below on hosting.
+// Secret key MUST stay ONLY in whot-key.php in the same folder on your hosting server.
 $PAYMENT_KEY = '';
 if (is_file(__DIR__ . '/whot-key.php')) {
     @include __DIR__ . '/whot-key.php';
+}
+if (trim((string)$PAYMENT_KEY) === '' && defined('PAYMENT_KEY')) {
+    $PAYMENT_KEY = (string)constant('PAYMENT_KEY');
 }
 if (trim((string)$PAYMENT_KEY) === '' && getenv('PAYMENT_KEY')) {
     $PAYMENT_KEY = (string)getenv('PAYMENT_KEY');
@@ -83,7 +85,7 @@ function saveWalletStore(array $store): void {
 
 function callPaystack(string $method, string $url, string $paymentKey, ?array $body = null): array {
     if (!function_exists('curl_init')) {
-        return ['ok' => false, 'httpCode' => 0, 'data' => null];
+        return ['ok' => false, 'httpCode' => 0, 'data' => null, 'error' => 'curl_missing'];
     }
 
     $ch = curl_init($url);
@@ -108,24 +110,25 @@ function callPaystack(string $method, string $url, string $paymentKey, ?array $b
     curl_close($ch);
 
     if ($raw === false || $curlErr !== '') {
-        return ['ok' => false, 'httpCode' => $httpCode, 'data' => null];
+        return ['ok' => false, 'httpCode' => $httpCode, 'data' => null, 'error' => $curlErr];
     }
 
     $decoded = json_decode((string)$raw, true);
     if (!is_array($decoded)) {
-        return ['ok' => false, 'httpCode' => $httpCode, 'data' => null];
+        return ['ok' => false, 'httpCode' => $httpCode, 'data' => null, 'error' => 'invalid_json'];
     }
 
-    return ['ok' => true, 'httpCode' => $httpCode, 'data' => $decoded];
+    return ['ok' => true, 'httpCode' => $httpCode, 'data' => $decoded, 'error' => ''];
 }
 
 $jsonBody = readInputData();
-$action = getParam($jsonBody, 'action');
+$action = strtolower(getParam($jsonBody, 'action'));
 $playerId = sanitizePlayerId(getParam($jsonBody, 'playerId', 'player'));
 
 $trimmedKey = trim((string)$PAYMENT_KEY);
 $isConfigured = $trimmedKey !== '' && stripos($trimmedKey, 'YOUR_') === false;
 
+// 1. action=get-balance
 if ($action === 'get-balance' || $action === '') {
     $store = loadWalletStore();
     $balance = (int)($store['balances'][$playerId] ?? 0);
@@ -142,20 +145,21 @@ if (!$isConfigured) {
     respondJson([
         'ok' => false,
         'verified' => false,
-        'accepted' => false,
         'amountCredited' => 0,
-        'status' => 'not_connected',
-        'message' => 'Payment provider not connected yet.',
-    ], 200);
+        'status' => 'key_missing',
+        'message' => 'Server key missing in whot-key.php.',
+    ], 500);
 }
 
-if ($action === 'start-deposit' || $action === 'create_payment') {
+// 2. action=initialize
+if ($action === 'initialize' || $action === 'start-deposit' || $action === 'create_payment') {
     $amount = (int)getParam($jsonBody, 'amount', '0');
     $method = getParam($jsonBody, 'method', 'opay_business');
     if ($amount <= 0) {
         respondJson([
             'ok' => false,
             'reference' => '',
+            'authorization_url' => null,
             'paymentUrl' => null,
             'status' => 'invalid_amount',
             'message' => 'Select a valid deposit amount.',
@@ -168,7 +172,7 @@ if ($action === 'start-deposit' || $action === 'create_payment') {
     }
 
     $amountKobo = $amount * 100;
-    $reference = 'WHOT' . time();
+    $reference = 'WHOT' . time() . '_' . substr(md5($playerId . microtime(true)), 0, 6);
 
     $res = callPaystack(
         'POST',
@@ -197,27 +201,32 @@ if ($action === 'start-deposit' || $action === 'create_payment') {
         respondJson([
             'ok' => true,
             'reference' => $psRef,
+            'authorization_url' => $authUrl,
             'paymentUrl' => $authUrl,
             'status' => 'pending',
         ]);
     }
 
+    $providerMsg = is_array($ps) && is_string($ps['message'] ?? null) ? trim($ps['message']) : '';
     respondJson([
         'ok' => false,
         'reference' => '',
+        'authorization_url' => null,
         'paymentUrl' => null,
         'status' => 'failed',
-        'message' => 'Unable to start payment right now. Try again.',
+        'message' => $providerMsg !== '' ? $providerMsg : 'Unable to start payment right now. Try again.',
     ], 502);
 }
 
-if ($action === 'confirm-deposit' || $action === 'verify_payment') {
+// 3. action=verify
+if ($action === 'verify' || $action === 'confirm-deposit' || $action === 'verify_payment') {
     $reference = getParam($jsonBody, 'reference', '');
     if ($reference === '') {
         respondJson([
             'ok' => false,
             'reference' => '',
             'verified' => false,
+            'paid' => false,
             'amountCredited' => 0,
             'status' => 'invalid_reference',
             'message' => 'Missing payment reference.',
@@ -266,32 +275,6 @@ if ($action === 'confirm-deposit' || $action === 'verify_payment') {
         'amount' => 0,
         'status' => $txStatus !== '' ? $txStatus : 'pending',
         'message' => 'Payment not confirmed yet.',
-    ]);
-}
-
-if ($action === 'withdraw') {
-    $amount = (int)getParam($jsonBody, 'amount', '0');
-    $bankName = getParam($jsonBody, 'bankName', '');
-    $accountNumber = getParam($jsonBody, 'accountNumber', '');
-    $accountName = getParam($jsonBody, 'accountName', '');
-
-    if ($amount <= 0 || $bankName === '' || strlen($accountNumber) !== 10 || $accountName === '') {
-        respondJson([
-            'ok' => false,
-            'accepted' => false,
-            'debitedAmount' => 0,
-            'status' => 'invalid_details',
-            'message' => 'Enter valid bank details and amount.',
-        ], 400);
-    }
-
-    respondJson([
-        'ok' => false,
-        'reference' => 'WD' . time(),
-        'accepted' => false,
-        'debitedAmount' => 0,
-        'status' => 'not_connected',
-        'message' => 'Payment provider not connected yet.',
     ]);
 }
 

@@ -16,14 +16,19 @@ android {
     applicationId = "com.aistudio.vendollswhot.nqwkzp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "2.0"
+    versionCode = 3
+    versionName = "2.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     val paymentBackendUrl = System.getenv("PAYMENT_BACKEND_URL")
       ?.takeIf { it.isNotBlank() }
       ?: "https://uchavendolls-whot.freepage.cc/whot-pay.php"
     buildConfigField("String", "PAYMENT_BACKEND_URL", "\"$paymentBackendUrl\"")
+
+    val isPlayStoreFunMode = (System.getenv("PLAY_STORE_FUN_MODE")
+      ?: project.findProperty("PLAY_STORE_FUN_MODE")?.toString())
+      ?.equals("true", ignoreCase = true) == true
+    buildConfigField("boolean", "PLAY_STORE_FUN_MODE", isPlayStoreFunMode.toString())
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

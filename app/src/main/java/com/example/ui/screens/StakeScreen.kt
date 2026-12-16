@@ -53,11 +53,18 @@ import kotlinx.coroutines.launch
 @Composable
 fun StakeScreen(
   balance: Int,
+  isPlayStoreFunMode: Boolean = false,
   onBackClick: () -> Unit,
   onSelectStake: (Int) -> Unit,
   onOpenWallet: () -> Unit,
 ) {
-  val stakes = remember { listOf(0, 100, 200, 500, 1000).map(::StakeTier) }
+  val stakes = remember(isPlayStoreFunMode) {
+    if (isPlayStoreFunMode) {
+      listOf(StakeTier(0))
+    } else {
+      listOf(0, 100, 200, 500, 1000).map(::StakeTier)
+    }
+  }
   val snackbarHostState = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
 
@@ -99,12 +106,12 @@ fun StakeScreen(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Text(
-                  text = "Your Balance",
+                  text = if (isPlayStoreFunMode) "Virtual Coins" else "Your Balance",
                   style = MaterialTheme.typography.titleMedium,
                   color = RoyalPurple,
                 )
                 Text(
-                  text = "₦$balance",
+                  text = if (isPlayStoreFunMode) "$balance Coins" else "₦$balance",
                   fontFamily = JetBrainsMonoFontFamily,
                   fontWeight = FontWeight.Bold,
                   fontSize = 22.sp,
@@ -113,7 +120,11 @@ fun StakeScreen(
               }
               Spacer(modifier = Modifier.height(6.dp))
               Text(
-                text = "Owner Commission: 10% for ALL games.\nIf you win, you take Pot minus 10%.",
+                text = if (isPlayStoreFunMode) {
+                  "Fun Mode: Virtual coins only. Free to play vs Computer."
+                } else {
+                  "Owner Commission: 10% for ALL games.\nIf you win, you take Pot minus 10%."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = RoyalPurpleDeep.copy(alpha = 0.85f),
               )
@@ -163,7 +174,7 @@ fun StakeScreen(
               if (tier.isFree) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                   Text(
-                    text = "FREE - Win ₦0",
+                    text = if (isPlayStoreFunMode) "FUN MODE - Virtual Coins" else "FREE - Win ₦0",
                     style = MaterialTheme.typography.titleLarge,
                     color = RoyalPurpleDeep,
                   )
