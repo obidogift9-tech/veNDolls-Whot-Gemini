@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// veNDolls-Whot Owner Admin Panel — Version 1.0
+// veNDolls-Whot Owner Admin Panel — Version 1.0 (Automatic Withdraw View)
 // Hosting-only file: upload to htdocs/whot-admin.php in the same folder as whot-pay.php and whot-key.php.
 // Never add Admin links, Admin screens, or Admin passwords inside the Android app or GitHub.
 
@@ -90,6 +90,7 @@ function loadWalletStore(): array {
         'players' => [],
         'deposits' => [],
         'withdrawals' => [],
+        'transferLogs' => [],
         'earnings' => [],
     ];
     $path = walletStorePath();
@@ -113,10 +114,6 @@ function saveWalletStore(array $store): void {
     @chmod($path, 0600);
 }
 
-/**
- * Resolves Admin credentials strictly from hosting environment / whot-admin-key.php / claimed server auth file.
- * Configured hosting-file credentials always take precedence over claimed setup.
- */
 function resolveAdminConfig(): array {
     $envUser = trim((string)(getenv('WHOT_ADMIN_USER') ?: ''));
     $envHash = trim((string)(getenv('WHOT_ADMIN_PASSWORD_HASH') ?: ''));
@@ -267,21 +264,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_start();
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
             $flashSuccess = 'Logged out of Admin Panel.';
-        } elseif ($postAction === 'update_withdrawal_status' && !empty($_SESSION['admin_logged_in'])) {
-            $ref = trim((string)($_POST['reference'] ?? ''));
-            $nextStatus = strtolower(trim((string)($_POST['next_status'] ?? '')));
-            $confirmWord = strtoupper(trim((string)($_POST['confirm_word'] ?? '')));
-            if ($confirmWord !== 'CONFIRM') {
-                $flashError = 'Type CONFIRM before changing withdrawal status.';
-            } elseif ($ref !== '' && in_array($nextStatus, ['pending', 'paid', 'rejected'], true)) {
-                $store = loadWalletStore();
-                if (isset($store['withdrawals'][$ref]) && is_array($store['withdrawals'][$ref])) {
-                    $store['withdrawals'][$ref]['status'] = $nextStatus;
-                    $store['withdrawals'][$ref]['updatedAt'] = date('Y-m-d H:i:s');
-                    saveWalletStore($store);
-                    $flashSuccess = "Withdrawal {$ref} updated to " . strtoupper($nextStatus) . '.';
-                }
-            }
         } elseif ($postAction === 'adjust_balance' && !empty($_SESSION['admin_logged_in'])) {
             // Two-step safeguard: requires explicit CONFIRM word so balance can never be deleted by mistake.
             $targetPlayerId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_POST['player_id'] ?? ''));
@@ -310,7 +292,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $isLoggedIn = !empty($_SESSION['admin_logged_in']) && $adminConfig['configured'];
 $todayDate = date('Y-m-d');
 
-// Prepare dashboard metrics strictly without any PIN or pinHash fields
 $totalPlayers = 0;
 $totalPlayersBalance = 0;
 $depositsToday = 0;
@@ -320,13 +301,13 @@ $withdrawalsAllTime = 0;
 $ownerEarningsToday = 0;
 $ownerEarningsAllTime = 0;
 $recentDeposits = [];
-$recentWithdrawals = [];
+$withdrawHistory = [];
 $playersList = [];
 
 if ($isLoggedIn) {
     $store = loadWalletStore();
 
-    // Merge players + any balances without player entry (strip any unexpected keys; never touch PINs)
+    // Players (strip all sensitive keys; never expose PINs or hashes)
     $playerRowsById = [];
     foreach ($store['players'] as $pid => $p) {
         if (!is_array($p)) continue;
@@ -394,35 +375,45 @@ if ($isLoggedIn) {
     });
     $recentDeposits = array_slice($recentDeposits, 0, 50);
 
-    // Withdrawals (Today + All Time)
+    // Automatic Withdraw History (Paid / Processing / Failed — read-only, no Approve/Reject)
     foreach ($store['withdrawals'] as $wdr) {
         if (!is_array($wdr)) continue;
         $amt = (int)($wdr['amount'] ?? 0);
-        $status = strtolower((string)($wdr['status'] ?? 'pending'));
+        $rawStatus = strtolower((string)($wdr['status'] ?? 'processing'));
+        $displayStatus = $rawStatus === 'paid' || $rawStatus === 'success'
+            ? 'Paid'
+            : ($rawStatus === 'failed' || $rawStatus === 'rejected' ? 'Failed' : 'Processing');
+
         $dateStr = (string)($wdr['date'] ?? substr((string)($wdr['createdAt'] ?? ''), 0, 10));
-        if ($status !== 'rejected') {
+        if ($displayStatus === 'Paid' || $displayStatus === 'Processing') {
             $withdrawalsAllTime += $amt;
             if ($dateStr === $todayDate) {
                 $withdrawalsToday += $amt;
             }
         }
-        $bankLabel = trim((string)($wdr['bankName'] ?? ''));
-        $acctNo = trim((string)($wdr['accountNumber'] ?? ''));
-        $bankWallet = $bankLabel !== '' ? ($acctNo !== '' ? "{$bankLabel} ({$acctNo})" : $bankLabel) : '—';
-        $recentWithdrawals[] = [
-            'reference' => (string)($wdr['reference'] ?? ''),
+
+        $bankName = trim((string)($wdr['bankName'] ?? ''));
+        $maskedAcct = trim((string)($wdr['maskedAccount'] ?? ''));
+        if ($maskedAcct === '' && !empty($wdr['accountNumber'])) {
+            $digits = preg_replace('/\D/', '', (string)$wdr['accountNumber']) ?? '';
+            $maskedAcct = '******' . substr($digits, -4);
+        }
+        $bankLabel = $bankName !== '' ? ($maskedAcct !== '' ? "{$bankName} ({$maskedAcct})" : $bankName) : '—';
+
+        $withdrawHistory[] = [
+            'reference' => (string)($wdr['transferReference'] ?? ($wdr['reference'] ?? '')),
             'name' => (string)($wdr['name'] ?? 'Player'),
             'phone' => (string)($wdr['phone'] ?? '—'),
             'amount' => $amt,
-            'bankWallet' => $bankWallet,
+            'bank' => $bankLabel,
             'date' => (string)($wdr['createdAt'] ?? $dateStr),
-            'status' => strtoupper($status),
+            'status' => $displayStatus,
         ];
     }
-    usort($recentWithdrawals, function (array $a, array $b) {
+    usort($withdrawHistory, function (array $a, array $b) {
         return strcmp($b['date'], $a['date']);
     });
-    $recentWithdrawals = array_slice($recentWithdrawals, 0, 50);
+    $withdrawHistory = array_slice($withdrawHistory, 0, 50);
 
     // Owner Earnings 10% (Today + All Time)
     if (!empty($store['earnings'])) {
@@ -458,9 +449,6 @@ if ($isLoggedIn) {
       --ivory: #fffaf0;
       --white: #ffffff;
       --muted: #cfc4e3;
-      --ok: #2e7d32;
-      --warn: #b26a00;
-      --danger: #b71c1c;
     }
     * { box-sizing: border-box; }
     body {
@@ -538,7 +526,6 @@ if ($isLoggedIn) {
       padding: 8px 12px;
       font-size: 13px;
     }
-    .btn-sm { min-height: 40px; padding: 6px 12px; font-size: 12px; border-radius: 8px; }
     .alert {
       padding: 12px 14px;
       border-radius: 10px;
@@ -712,32 +699,35 @@ if ($isLoggedIn) {
       </section>
 
       <section class="card">
-        <h2>Recent Withdrawals <small style="font-size:12px;color:var(--muted);">Latest <?php echo h((string)count($recentWithdrawals)); ?></small></h2>
+        <h2>Withdraw History (Automatic) <small style="font-size:12px;color:var(--muted);">Latest <?php echo h((string)count($withdrawHistory)); ?></small></h2>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Phone</th>
+                <th>Who</th>
                 <th>Amount</th>
-                <th>Bank/Wallet</th>
+                <th>Bank</th>
+                <th>Reference</th>
                 <th>Date</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              <?php if (empty($recentWithdrawals)): ?>
-                <tr><td colspan="6" style="color:var(--muted);">No withdrawals requested yet.</td></tr>
+              <?php if (empty($withdrawHistory)): ?>
+                <tr><td colspan="6" style="color:var(--muted);">No automatic withdrawals yet.</td></tr>
               <?php else: ?>
-                <?php foreach ($recentWithdrawals as $wdr): ?>
+                <?php foreach ($withdrawHistory as $wdr): ?>
                   <?php
-                    $badgeClass = $wdr['status'] === 'PAID' ? 'badge-ok' : ($wdr['status'] === 'REJECTED' ? 'badge-bad' : 'badge-pending');
+                    $badgeClass = $wdr['status'] === 'Paid' ? 'badge-ok' : ($wdr['status'] === 'Failed' ? 'badge-bad' : 'badge-pending');
+                    $whoText = $wdr['phone'] !== '' && $wdr['phone'] !== '—'
+                        ? $wdr['name'] . ' (' . $wdr['phone'] . ')'
+                        : $wdr['name'];
                   ?>
                   <tr>
-                    <td><?php echo h($wdr['name']); ?></td>
-                    <td><?php echo h($wdr['phone'] !== '' ? $wdr['phone'] : '—'); ?></td>
+                    <td><?php echo h($whoText); ?></td>
                     <td><strong><?php echo h(formatNaira($wdr['amount'])); ?></strong></td>
-                    <td><?php echo h($wdr['bankWallet']); ?></td>
+                    <td><?php echo h($wdr['bank']); ?></td>
+                    <td><?php echo h($wdr['reference'] !== '' ? $wdr['reference'] : '—'); ?></td>
                     <td><?php echo h($wdr['date']); ?></td>
                     <td><span class="badge <?php echo h($badgeClass); ?>"><?php echo h($wdr['status']); ?></span></td>
                   </tr>
@@ -782,70 +772,36 @@ if ($isLoggedIn) {
         </div>
       </section>
 
-      <?php if (!empty($playersList) || !empty($recentWithdrawals)): ?>
+      <?php if (!empty($playersList)): ?>
         <section class="card">
           <h2>Owner Controls (Confirmation Required)</h2>
           <p class="hint">
             Safety rule: Balances cannot be deleted by mistake. Any change requires typing <strong>CONFIRM</strong> and confirming the prompt.
           </p>
+          <details>
+            <summary>Adjust a Player Balance (Requires CONFIRM)</summary>
+            <form method="post" onsubmit="return confirm('Are you sure you want to change this player balance?');">
+              <input type="hidden" name="csrf_token" value="<?php echo h($_SESSION['csrf_token']); ?>">
+              <input type="hidden" name="admin_action" value="adjust_balance">
 
-          <?php if (!empty($playersList)): ?>
-            <details>
-              <summary>Adjust a Player Balance (Requires CONFIRM)</summary>
-              <form method="post" onsubmit="return confirm('Are you sure you want to change this player balance?');">
-                <input type="hidden" name="csrf_token" value="<?php echo h($_SESSION['csrf_token']); ?>">
-                <input type="hidden" name="admin_action" value="adjust_balance">
+              <label for="adj_player">Select Player</label>
+              <select id="adj_player" name="player_id" required>
+                <?php foreach ($playersList as $pl): ?>
+                  <option value="<?php echo h($pl['playerId']); ?>">
+                    <?php echo h($pl['name'] . ' (' . $pl['phone'] . ') — ' . formatNaira($pl['balance'])); ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
 
-                <label for="adj_player">Select Player</label>
-                <select id="adj_player" name="player_id" required>
-                  <?php foreach ($playersList as $pl): ?>
-                    <option value="<?php echo h($pl['playerId']); ?>">
-                      <?php echo h($pl['name'] . ' (' . $pl['phone'] . ') — ' . formatNaira($pl['balance'])); ?>
-                    </option>
-                  <?php endforeach; ?>
-                </select>
+              <label for="adj_balance">New Balance (₦)</label>
+              <input id="adj_balance" type="number" name="new_balance" min="0" required>
 
-                <label for="adj_balance">New Balance (₦)</label>
-                <input id="adj_balance" type="number" name="new_balance" min="0" required>
+              <label for="adj_confirm">Type CONFIRM to apply</label>
+              <input id="adj_confirm" type="text" name="confirm_word" required placeholder="CONFIRM">
 
-                <label for="adj_confirm">Type CONFIRM to apply</label>
-                <input id="adj_confirm" type="text" name="confirm_word" required placeholder="CONFIRM">
-
-                <button type="submit" class="btn btn-block">Confirm Balance Update</button>
-              </form>
-            </details>
-          <?php endif; ?>
-
-          <?php if (!empty($recentWithdrawals)): ?>
-            <details>
-              <summary>Update Withdrawal Status (Requires CONFIRM)</summary>
-              <form method="post" onsubmit="return confirm('Are you sure you want to update this withdrawal status?');">
-                <input type="hidden" name="csrf_token" value="<?php echo h($_SESSION['csrf_token']); ?>">
-                <input type="hidden" name="admin_action" value="update_withdrawal_status">
-
-                <label for="wdr_ref">Withdrawal Reference</label>
-                <select id="wdr_ref" name="reference" required>
-                  <?php foreach ($recentWithdrawals as $wdr): ?>
-                    <option value="<?php echo h($wdr['reference']); ?>">
-                      <?php echo h($wdr['name'] . ' • ' . formatNaira($wdr['amount']) . ' • ' . $wdr['status']); ?>
-                    </option>
-                  <?php endforeach; ?>
-                </select>
-
-                <label for="wdr_status">New Status</label>
-                <select id="wdr_status" name="next_status" required>
-                  <option value="paid">PAID</option>
-                  <option value="pending">PENDING</option>
-                  <option value="rejected">REJECTED</option>
-                </select>
-
-                <label for="wdr_confirm">Type CONFIRM to apply</label>
-                <input id="wdr_confirm" type="text" name="confirm_word" required placeholder="CONFIRM">
-
-                <button type="submit" class="btn btn-block">Confirm Status Update</button>
-              </form>
-            </details>
-          <?php endif; ?>
+              <button type="submit" class="btn btn-block">Confirm Balance Update</button>
+            </form>
+          </details>
         </section>
       <?php endif; ?>
     <?php endif; ?>

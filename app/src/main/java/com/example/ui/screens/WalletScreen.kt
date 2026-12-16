@@ -90,6 +90,7 @@ import com.example.ui.components.NaijaFeltBackdrop
 import com.example.ui.components.SoundToggleIconButton
 import com.example.ui.components.VendollsTopBar
 import com.example.ui.theme.CardIvory
+import com.example.ui.theme.CardWhotCrimson
 import com.example.ui.theme.CrispWhite
 import com.example.ui.theme.EmeraldFeltDark
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -188,6 +189,7 @@ fun WalletScreen(
 
   var selectedDepositAmount by remember { mutableStateOf<Int?>(null) }
   var selectedWithdrawAmount by remember { mutableStateOf<Int?>(null) }
+  var customWithdrawAmountText by remember { mutableStateOf("") }
   var withdrawBankName by remember { mutableStateOf("") }
   var withdrawAccountNumber by remember { mutableStateOf("") }
   var withdrawAccountName by remember { mutableStateOf("") }
@@ -534,15 +536,37 @@ fun WalletScreen(
                 testTagPrefix = "withdraw_button",
                 onSelect = { amt ->
                   selectedWithdrawAmount = amt
+                  customWithdrawAmountText = amt.toString()
                 },
               )
 
+              Spacer(modifier = Modifier.height(10.dp))
+
+              OutlinedTextField(
+                value = customWithdrawAmountText,
+                onValueChange = { input ->
+                  val digits = input.filter { it.isDigit() }.take(6)
+                  customWithdrawAmountText = digits
+                  selectedWithdrawAmount = digits.toIntOrNull()
+                },
+                label = { Text("Type Your Own Amount (₦100 - ₦100,000)") },
+                placeholder = { Text("100 to 100000", color = MutedWhite.copy(alpha = 0.6f)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = walletTextFieldColors(),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .testTag("withdraw_custom_amount_input"),
+              )
+
+              val parsedWithdrawAmount = customWithdrawAmountText.toIntOrNull() ?: selectedWithdrawAmount
               AnimatedVisibility(
-                visible = selectedWithdrawAmount != null,
+                visible = parsedWithdrawAmount != null && parsedWithdrawAmount > 0,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
               ) {
-                val withdrawAmt = selectedWithdrawAmount ?: 0
+                val withdrawAmt = parsedWithdrawAmount ?: 0
                 Column(modifier = Modifier.padding(top = 16.dp)) {
                   Text(
                     text = "Enter Nigerian Bank / Wallet Details",
@@ -623,6 +647,37 @@ fun WalletScreen(
                       .testTag("withdraw_account_name_input"),
                   )
 
+                  if (!walletState.withdrawFeedback.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                      modifier = Modifier.fillMaxWidth(),
+                      shape = RoundedCornerShape(10.dp),
+                      color = if (walletState.withdrawFeedbackIsError) {
+                        CardWhotCrimson.copy(alpha = 0.25f)
+                      } else {
+                        EmeraldFeltDark.copy(alpha = 0.85f)
+                      },
+                      border = BorderStroke(
+                        1.dp,
+                        if (walletState.withdrawFeedbackIsError) {
+                          CardWhotCrimson.copy(alpha = 0.85f)
+                        } else {
+                          NaijaGold.copy(alpha = 0.65f)
+                        },
+                      ),
+                    ) {
+                      Text(
+                        text = walletState.withdrawFeedback,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CrispWhite,
+                        modifier = Modifier
+                          .padding(horizontal = 12.dp, vertical = 10.dp)
+                          .testTag("withdraw_feedback_text"),
+                      )
+                    }
+                  }
+
                   Spacer(modifier = Modifier.height(14.dp))
 
                   Button(
@@ -631,17 +686,20 @@ fun WalletScreen(
                       val acctNo = withdrawAccountNumber.trim()
                       val acctName = withdrawAccountName.trim()
                       when {
+                        withdrawAmt !in 100..100_000 -> scope.launch {
+                          snackbarHostState.showSnackbar("Enter amount between ₦100 and ₦100,000.")
+                        }
                         bank.isEmpty() -> scope.launch {
                           snackbarHostState.showSnackbar("Enter Bank Name.")
                         }
                         acctNo.length != 10 -> scope.launch {
-                          snackbarHostState.showSnackbar("Enter valid 10-digit Account Number.")
+                          snackbarHostState.showSnackbar("Wrong account number")
                         }
                         acctName.isEmpty() -> scope.launch {
                           snackbarHostState.showSnackbar("Enter Account Name.")
                         }
                         stats.balance < withdrawAmt -> scope.launch {
-                          snackbarHostState.showSnackbar("Balance no reach (₦${stats.balance}).")
+                          snackbarHostState.showSnackbar("Not enough balance")
                         }
                         else -> onSubmitWithdrawal(withdrawAmt, bank, acctNo, acctName)
                       }
@@ -658,7 +716,7 @@ fun WalletScreen(
                     ),
                   ) {
                     Text(
-                      text = "Withdraw ₦$withdrawAmt",
+                      text = if (walletState.isLoading) "Sending ₦$withdrawAmt..." else "Withdraw ₦$withdrawAmt",
                       style = MaterialTheme.typography.titleMedium,
                       fontWeight = FontWeight.ExtraBold,
                     )

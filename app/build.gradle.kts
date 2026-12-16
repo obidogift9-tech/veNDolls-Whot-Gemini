@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.vendollswhot.nqwkzp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "2.9"
+    versionCode = 8
+    versionName = "3.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     val paymentBackendUrl = System.getenv("PAYMENT_BACKEND_URL")

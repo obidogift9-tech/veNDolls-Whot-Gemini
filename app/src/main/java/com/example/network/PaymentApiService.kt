@@ -90,7 +90,7 @@ data class VerifyDepositResponse(
 
 @JsonClass(generateAdapter = true)
 data class WithdrawRequest(
-  @Json(name = "action") val action: String = "withdraw",
+  @Json(name = "action") val action: String = "withdraw-auto",
   @Json(name = "amount") val amount: Int,
   @Json(name = "bankName") val bankName: String,
   @Json(name = "accountNumber") val accountNumber: String,
@@ -98,6 +98,7 @@ data class WithdrawRequest(
   @Json(name = "playerId") val playerId: String,
   @Json(name = "phone") val phone: String? = null,
   @Json(name = "fullName") val fullName: String? = null,
+  @Json(name = "loggedIn") val loggedIn: Boolean = true,
 )
 
 data class WithdrawResponse(
@@ -177,7 +178,7 @@ interface PaymentApiService {
   @POST
   suspend fun submitWithdrawalRaw(
     @Url endpointUrl: String,
-    @Query("action") action: String = "withdraw",
+    @Query("action") action: String = "withdraw-auto",
     @Body request: WithdrawRequest,
   ): Response<ResponseBody>
 

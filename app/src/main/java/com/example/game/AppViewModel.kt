@@ -61,6 +61,8 @@ data class WalletUiState(
   val pendingLaunch: PendingAppLaunch? = null,
   val activeCheckoutUrl: String? = null,
   val statusMessage: String? = null,
+  val withdrawFeedback: String? = null,
+  val withdrawFeedbackIsError: Boolean = false,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -598,18 +600,52 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     accountName: String,
   ) {
     if (!authState.value.isLoggedIn) {
-      _walletState.update { it.copy(statusMessage = "Please login first.") }
+      _walletState.update {
+        it.copy(
+          statusMessage = "Please login first.",
+          withdrawFeedback = "Please login first.",
+          withdrawFeedbackIsError = true,
+        )
+      }
+      return
+    }
+    if (amount !in 100..100_000) {
+      val msg = "Enter amount between ₦100 and ₦100,000."
+      _walletState.update {
+        it.copy(statusMessage = msg, withdrawFeedback = msg, withdrawFeedbackIsError = true)
+      }
+      return
+    }
+    if (accountNumber.length != 10 || !accountNumber.all { it.isDigit() }) {
+      val msg = "Wrong account number"
+      _walletState.update {
+        it.copy(statusMessage = msg, withdrawFeedback = msg, withdrawFeedbackIsError = true)
+      }
       return
     }
     if (_walletState.value.isLoading) return
+
     val endpoint = PaymentBackendClient.endpointUrl
     val api = PaymentBackendClient.service
 
     viewModelScope.launch {
+      val currentBalance = repository.playerStatsFlow.first().balance
+      if (amount > currentBalance) {
+        val msg = "Not enough balance"
+        _walletState.update {
+          it.copy(statusMessage = msg, withdrawFeedback = msg, withdrawFeedbackIsError = true)
+        }
+        return@launch
+      }
+
+      val bankLabel = bankName.trim()
+      val sendingMsg = "Sending ₦$amount to your $bankLabel account... Please wait..."
       _walletState.update {
         it.copy(
           isLoading = true,
-          statusMessage = "Sending ₦$amount payout request to $bankName...",
+          statusMessage = sendingMsg,
+          withdrawFeedback = sendingMsg,
+          withdrawFeedbackIsError = false,
         )
       }
       try {
@@ -617,65 +653,76 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val currentAccount = authState.value.currentAccount
         val httpResponse = api.submitWithdrawalRaw(
           endpointUrl = endpoint,
+          action = "withdraw-auto",
           request = WithdrawRequest(
+            action = "withdraw-auto",
             amount = amount,
-            bankName = bankName,
+            bankName = bankLabel,
             accountNumber = accountNumber,
-            accountName = accountName,
+            accountName = accountName.trim(),
             playerId = playerId,
             phone = currentAccount?.phone,
             fullName = currentAccount?.fullName,
+            loggedIn = true,
           ),
         )
         val rawText = extractBodyText(httpResponse)
         val response = PaymentJsonParser.parseLenient<WithdrawResponse>(rawText)
 
-        if (!httpResponse.isSuccessful) {
+        if (httpResponse.isSuccessful && response.isAccepted) {
+          val debit = if (response.debitedAmount > 0) response.debitedAmount else amount
+          repository.debitVerifiedWithdrawal(debit)
+          val successMsg = "Withdrawal successful! ₦$debit sent to your $bankLabel account."
+          soundManager.speak("Withdrawal successful! $debit Naira sent to your $bankLabel account.")
           _walletState.update {
             it.copy(
               isLoading = false,
-              statusMessage = sanitizeMessage(response.message)
-                ?: "Withdrawal request failed (HTTP ${httpResponse.code()}). Try again.",
+              statusMessage = successMsg,
+              withdrawFeedback = successMsg,
+              withdrawFeedbackIsError = false,
             )
           }
           return@launch
         }
 
-        if (response.isAccepted) {
-          val debit = if (response.debitedAmount > 0) response.debitedAmount else amount
-          repository.debitVerifiedWithdrawal(debit)
-          val newBalance = repository.playerStatsFlow.first().balance
-          soundManager.speak("Withdrawal successful! Your new balance is $newBalance Naira.")
-        }
+        val errMsg = sanitizeMessage(response.message)
+          ?: "Transfer failed, money returned to Balance"
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = sanitizeMessage(response.message) ?: if (response.isAccepted) {
-              "₦$amount sent to $bankName ($accountNumber - $accountName)."
-            } else {
-              "Withdrawal could not be processed right now."
-            },
+            statusMessage = errMsg,
+            withdrawFeedback = errMsg,
+            withdrawFeedbackIsError = true,
           )
         }
       } catch (e: PaymentProviderUnavailableException) {
+        val errMsg = e.message ?: "Transfer failed, money returned to Balance"
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = e.message ?: "Payment server returned an unexpected response. Try again.",
+            statusMessage = errMsg,
+            withdrawFeedback = errMsg,
+            withdrawFeedbackIsError = true,
           )
         }
       } catch (_: IOException) {
+        val errMsg = "Could not reach payment server. Check your internet connection and try again."
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = "Could not reach payment server. Check your internet connection and try again.",
+            statusMessage = errMsg,
+            withdrawFeedback = errMsg,
+            withdrawFeedbackIsError = true,
           )
         }
       } catch (_: Exception) {
+        val errMsg = "Transfer failed, money returned to Balance"
         _walletState.update {
           it.copy(
             isLoading = false,
-            statusMessage = "Withdrawal could not be processed right now. Try again.",
+            statusMessage = errMsg,
+            withdrawFeedback = errMsg,
+            withdrawFeedbackIsError = true,
           )
         }
       }

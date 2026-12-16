@@ -6,6 +6,7 @@ import com.example.network.GetBalanceResponse
 import com.example.network.PaymentJsonParser
 import com.example.network.PaymentProviderUnavailableException
 import com.example.network.VerifyDepositResponse
+import com.example.network.WithdrawResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -98,5 +99,24 @@ class PaymentJsonParserTest {
     assertEquals("__test", solved!!.name)
     assertEquals(expectedCookieHex, solved.value)
     assertEquals("1", solved.queryParamI)
+  }
+
+  @Test
+  fun parsesAutoWithdrawSuccessAndFailureResponses() {
+    val successJson = """
+      {"ok":true,"accepted":true,"success":true,"debitedAmount":2500,"reference":"wdr_123","status":"paid","message":"Withdrawal successful! ₦2500 sent to your OPay account."}
+    """.trimIndent()
+    val parsedSuccess = PaymentJsonParser.parseLenient<WithdrawResponse>(successJson)
+    assertTrue(parsedSuccess.isAccepted)
+    assertEquals(2500, parsedSuccess.debitedAmount)
+    assertEquals("paid", parsedSuccess.status)
+
+    val failedJson = """
+      {"ok":false,"accepted":false,"success":false,"debitedAmount":0,"status":"insufficient_provider_funds","message":"Insufficient funds, try later"}
+    """.trimIndent()
+    val parsedFailed = PaymentJsonParser.parseLenient<WithdrawResponse>(failedJson)
+    assertFalse(parsedFailed.isAccepted)
+    assertEquals(0, parsedFailed.debitedAmount)
+    assertEquals("Insufficient funds, try later", parsedFailed.message)
   }
 }
