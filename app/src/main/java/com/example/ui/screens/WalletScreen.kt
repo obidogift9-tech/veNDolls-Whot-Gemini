@@ -228,6 +228,7 @@ fun WalletScreen(
     HiddenPaymentCheckoutDialog(
       checkoutUrl = activeCheckoutUrl,
       amount = walletState.pendingAmount,
+      method = walletState.pendingMethod,
       onClose = onDismissCheckout,
     )
   }
@@ -684,9 +685,18 @@ private fun ConnectionStatusBadge(
 private fun HiddenPaymentCheckoutDialog(
   checkoutUrl: String,
   amount: Int,
+  method: String?,
   onClose: () -> Unit,
 ) {
   val context = LocalContext.current
+  val checkoutHint = remember(method) {
+    when (method) {
+      "moniepoint" -> "On next page, tap Pay with Transfer, then choose Moniepoint bank."
+      "palmpay" -> "On next page, tap Pay with Transfer, then choose PalmPay bank."
+      "bank_transfer" -> "Tap Pay with Transfer, then choose your bank."
+      else -> null
+    }
+  }
   Dialog(
     onDismissRequest = onClose,
     properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -722,6 +732,24 @@ private fun HiddenPaymentCheckoutDialog(
                 tint = CrispWhite,
               )
             }
+          }
+        }
+
+        if (checkoutHint != null) {
+          Surface(
+            color = NaijaGoldSoft,
+            border = BorderStroke(1.dp, NaijaGoldRich.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              text = checkoutHint,
+              style = MaterialTheme.typography.bodySmall,
+              fontWeight = FontWeight.SemiBold,
+              color = RoyalPurpleDeep,
+              modifier = Modifier
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .testTag("checkout_method_hint"),
+            )
           }
         }
 
