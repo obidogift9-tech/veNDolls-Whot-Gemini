@@ -691,9 +691,9 @@ private fun HiddenPaymentCheckoutDialog(
   val context = LocalContext.current
   val checkoutHint = remember(method) {
     when (method) {
-      "moniepoint" -> "On next page, tap Pay with Transfer, then choose Moniepoint bank."
-      "palmpay" -> "On next page, tap Pay with Transfer, then choose PalmPay bank."
-      "bank_transfer" -> "Tap Pay with Transfer, then choose your bank."
+      "moniepoint" -> "Tap Pay with Card, then pay with your Moniepoint card."
+      "palmpay" -> "On next page, tap Pay with Bank, then choose PalmPay."
+      "bank_transfer" -> "On next page, tap Pay with Bank, then choose your bank."
       else -> null
     }
   }
