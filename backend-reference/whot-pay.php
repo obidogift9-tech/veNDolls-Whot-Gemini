@@ -10,18 +10,13 @@ date_default_timezone_set('Africa/Lagos');
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
+// Secret key stays ONLY in whot-key.php in the same folder on your hosting server.
 
-// Secret key MUST stay ONLY in whot-key.php in the same folder on your hosting server.
 $PAYMENT_KEY = '';
 if (is_file(__DIR__ . '/whot-key.php')) {
     @include __DIR__ . '/whot-key.php';
 }
-if (trim((string)$PAYMENT_KEY) === '' && defined('PAYMENT_KEY')) {
-    $PAYMENT_KEY = (string)constant('PAYMENT_KEY');
-}
-if (trim((string)$PAYMENT_KEY) === '' && getenv('PAYMENT_KEY')) {
-    $PAYMENT_KEY = (string)getenv('PAYMENT_KEY');
-}
+$PAYMENT_KEY = is_string($PAYMENT_KEY) ? $PAYMENT_KEY : '';
 
 function respondJson(array $payload, int $statusCode = 200): void {
     while (ob_get_level() > 0) {
@@ -47,6 +42,16 @@ function getParam(array $jsonBody, string $key, string $default = ''): string {
     }
     if (isset($jsonBody[$key]) && is_scalar($jsonBody[$key])) {
         return trim((string)$jsonBody[$key]);
+    }
+    return $default;
+}
+
+function getFirstParam(array $jsonBody, array $keys, string $default = ''): string {
+    foreach ($keys as $key) {
+        $val = getParam($jsonBody, $key, '');
+        if ($val !== '') {
+            return $val;
+        }
     }
     return $default;
 }
@@ -299,7 +304,6 @@ function resolveNigerianBankCode(string $bankNameInput, string $paymentKey): ?ar
         }
     }
 
-    // Fallback static Nigerian bank/wallet codes if live bank directory fetch was unavailable
     $fallbackCodes = [
         'opay' => ['code' => '999992', 'name' => 'OPay'],
         'palmpay' => ['code' => '999991', 'name' => 'PalmPay'],
@@ -381,7 +385,7 @@ function recordTransferLog(
 
 $jsonBody = readInputData();
 $action = strtolower(getParam($jsonBody, 'action'));
-$playerId = sanitizePlayerId(getParam($jsonBody, 'playerId', 'player'));
+$playerId = sanitizePlayerId(getFirstParam($jsonBody, ['playerId', 'player_id'], 'player'));
 
 $trimmedKey = trim((string)$PAYMENT_KEY);
 $isConfigured = $trimmedKey !== '' && stripos($trimmedKey, 'YOUR_') === false;
@@ -399,9 +403,9 @@ if ($action === 'get-balance' || $action === '') {
     ]);
 }
 
-// 2. action=sync-account (never stores plaintext PIN; admin never sees any PIN)
+// 2. action=sync-account
 if ($action === 'sync-account') {
-    $fullName = sanitizeText(getParam($jsonBody, 'fullName', 'Player'), 80);
+    $fullName = sanitizeText(getFirstParam($jsonBody, ['fullName', 'full_name'], 'Player'), 80);
     $phone = sanitizePhone(getParam($jsonBody, 'phone', ''));
     $store = loadWalletStore();
     upsertPlayerRecord($store, $playerId, $fullName, $phone);
@@ -413,9 +417,9 @@ if ($action === 'sync-account') {
     ]);
 }
 
-// 3. action=record-match (syncs wins, games, balance, and 10% owner earnings for Admin dashboard)
+// 3. action=record-match
 if ($action === 'record-match') {
-    $fullName = sanitizeText(getParam($jsonBody, 'fullName', ''), 80);
+    $fullName = sanitizeText(getFirstParam($jsonBody, ['fullName', 'full_name'], ''), 80);
     $phone = sanitizePhone(getParam($jsonBody, 'phone', ''));
     $wins = (int)getParam($jsonBody, 'wins', '0');
     $games = (int)getParam($jsonBody, 'games', '0');
@@ -459,11 +463,11 @@ if (!$isConfigured) {
     ], 500);
 }
 
-// 4. action=initialize (Deposit - unchanged)
+// 4. action=initialize
 if ($action === 'initialize' || $action === 'start-deposit' || $action === 'create_payment') {
     $amount = (int)getParam($jsonBody, 'amount', '0');
     $method = sanitizeText(getParam($jsonBody, 'method', 'opay_business'), 40);
-    $fullName = sanitizeText(getParam($jsonBody, 'fullName', ''), 80);
+    $fullName = sanitizeText(getFirstParam($jsonBody, ['fullName', 'full_name'], ''), 80);
     $phone = sanitizePhone(getParam($jsonBody, 'phone', ''));
     if ($amount <= 0) {
         respondJson([
@@ -541,7 +545,7 @@ if ($action === 'initialize' || $action === 'start-deposit' || $action === 'crea
     ], 502);
 }
 
-// 5. action=verify (Deposit Verify - unchanged)
+// 5. action=verify
 if ($action === 'verify' || $action === 'confirm-deposit' || $action === 'verify_payment') {
     $reference = getParam($jsonBody, 'reference', '');
     if ($reference === '') {
@@ -620,17 +624,17 @@ if ($action === 'verify' || $action === 'confirm-deposit' || $action === 'verify
     ]);
 }
 
-// 6. action=withdraw-auto (Automatic Transfer via Paystack Transfers API; no manual approval)
+// 6. action=withdraw / action=withdraw-auto
 if ($action === 'withdraw-auto' || $action === 'withdraw') {
     $amount = (int)getParam($jsonBody, 'amount', '0');
-    $bankNameInput = sanitizeText(getParam($jsonBody, 'bankName', ''), 60);
-    $accountNumber = preg_replace('/\D/', '', getParam($jsonBody, 'accountNumber', '')) ?? '';
-    $accountName = sanitizeText(getParam($jsonBody, 'accountName', ''), 80);
-    $fullName = sanitizeText(getParam($jsonBody, 'fullName', ''), 80);
+    $bankNameInput = sanitizeText(getFirstParam($jsonBody, ['bank_name', 'bankName']), 60);
+    $accountNumber = preg_replace('/\D/', '', getFirstParam($jsonBody, ['account_number', 'accountNumber'])) ?? '';
+    $accountName = sanitizeText(getFirstParam($jsonBody, ['account_name', 'accountName']), 80);
+    $fullName = sanitizeText(getFirstParam($jsonBody, ['full_name', 'fullName']), 80);
     $phone = sanitizePhone(getParam($jsonBody, 'phone', ''));
-    $isLoggedInParam = strtolower(getParam($jsonBody, 'loggedIn', 'true'));
+    $isLoggedInParam = strtolower(getFirstParam($jsonBody, ['logged_in', 'loggedIn'], 'true'));
 
-    if ($isLoggedInParam === 'false' || $playerId === '' || $playerId === 'player' && $phone === '') {
+    if ($isLoggedInParam === 'false' || $playerId === '' || ($action === 'withdraw-auto' && $playerId === 'player' && $phone === '')) {
         respondJson([
             'ok' => false,
             'accepted' => false,
@@ -706,7 +710,7 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
     $playerPhone = $phone !== '' ? $phone : (string)($playerRecord['phone'] ?? '');
     $transferRef = strtolower('wdr_' . time() . '_' . substr(md5($playerId . microtime(true)), 0, 8));
 
-    // Step 6a: Resolve/Verify 10-digit account number with Paystack when supported
+    // Resolve 10-digit account number when supported
     $resolveUrl = 'https://api.paystack.co/bank/resolve?account_number=' . rawurlencode($accountNumber) . '&bank_code=' . rawurlencode($bankCode);
     $resolveRes = callPaystack('GET', $resolveUrl, $trimmedKey);
     $resolvedAccountName = $accountName;
@@ -728,7 +732,7 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
         }
     }
 
-    // Step 6b: Create or reuse Paystack Transfer Recipient
+    // Create or reuse Transfer Recipient
     $recipientKey = $bankCode . '_' . $accountNumber;
     $recipientCode = (string)($store['recipients'][$recipientKey] ?? '');
 
@@ -767,7 +771,7 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
         $store['recipients'][$recipientKey] = $recipientCode;
     }
 
-    // Step 6c: Initiate Paystack Transfer (in Kobo)
+    // Initiate Automatic Transfer (in Kobo)
     $transferRes = callPaystack(
         'POST',
         'https://api.paystack.co/transfer',
@@ -789,7 +793,6 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
     $transferCode = (string)($trData['transfer_code'] ?? '');
 
     if ($transferRes['ok'] && !empty($trPs['status']) && in_array($trStatus, ['success', 'pending', 'queued', 'received'], true)) {
-        // Transfer succeeded or queued -> deduct player balance now
         $finalStatusLabel = $trStatus === 'success' ? 'Paid' : 'Processing';
         $nextBalance = max(0, $serverBalance - $amount);
         upsertPlayerRecord($store, $playerId, $playerName, $playerPhone, null, null, $nextBalance, null);
@@ -809,17 +812,13 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
         ]);
     }
 
-    // Step 6d: Transfer failed / OTP gated / insufficient Paystack balance -> DO NOT deduct player balance
     $isInsufficientProvider = stripos($trMessage, 'balance') !== false
         || stripos($trMessage, 'insufficient') !== false
         || stripos($trMessage, 'not enough') !== false;
-    $isOtpRequired = $trStatus === 'otp' || stripos($trMessage, 'otp') !== false;
 
     $failureMessage = $isInsufficientProvider
         ? 'Insufficient funds, try later'
-        : ($isOtpRequired
-            ? 'Transfer failed, money returned to Balance'
-            : 'Transfer failed, money returned to Balance');
+        : 'Transfer failed, money returned to Balance';
 
     recordTransferLog($store, $playerId, $playerName, $playerPhone, $amount, $resolvedBankName, $accountNumber, 'Failed', $returnedRef, $failureMessage);
     saveWalletStore($store);
@@ -840,3 +839,4 @@ respondJson([
     'status' => 'unknown_action',
     'message' => 'Unsupported action.',
 ], 400);
+?>
