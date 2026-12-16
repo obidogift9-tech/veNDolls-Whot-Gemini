@@ -55,6 +55,7 @@ class WhotGameViewModel(
   private val repository: PlayerStatsRepository,
   private val stake: Int,
   private val soundManager: WhotSoundManager? = null,
+  private val onMatchRecorded: ((PlayerStats, Int, Int, MatchResult) -> Unit)? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(GameUiState(stake = stake))
@@ -375,6 +376,7 @@ class WhotGameViewModel(
         result = result,
       )
       val updatedStats = repository.recordMatchResult(stake = stake, result = result)
+      onMatchRecorded?.invoke(updatedStats, settlement.ownerEarningsAdded, stake, result)
       val outcome = MatchOutcome(
         result = result,
         stake = stake,
@@ -445,6 +447,7 @@ class WhotGameViewModel(
     private val repository: PlayerStatsRepository,
     private val stake: Int,
     private val soundManager: WhotSoundManager? = null,
+    private val onMatchRecorded: ((PlayerStats, Int, Int, MatchResult) -> Unit)? = null,
   ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -452,6 +455,7 @@ class WhotGameViewModel(
         repository = repository,
         stake = stake,
         soundManager = soundManager,
+        onMatchRecorded = onMatchRecorded,
       ) as T
     }
   }

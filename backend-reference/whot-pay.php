@@ -6,6 +6,8 @@ error_reporting(0);
 ini_set('display_errors', '0');
 ob_start();
 
+date_default_timezone_set('Africa/Lagos');
+
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 
@@ -54,33 +56,119 @@ function sanitizePlayerId(string $raw): string {
     return ($clean !== null && $clean !== '') ? substr($clean, 0, 64) : 'player';
 }
 
-function storeFilePath(): string {
-    $localDir = __DIR__;
-    if (is_writable($localDir)) {
-        return $localDir . '/.whot_wallet_store.json';
+function sanitizeText(string $raw, int $maxLen = 80): string {
+    $clean = trim(strip_tags($raw));
+    $clean = preg_replace('/[\r\n\t]+/', ' ', $clean) ?? '';
+    return substr($clean, 0, $maxLen);
+}
+
+function sanitizePhone(string $raw): string {
+    $digits = preg_replace('/\D/', '', $raw) ?? '';
+    return substr($digits, 0, 15);
+}
+
+function ensureProtectedDataDir(): string {
+    $baseDir = is_writable(__DIR__) ? __DIR__ : rtrim(sys_get_temp_dir(), '/\\');
+    $dataDir = $baseDir . '/.whot_data';
+    if (!is_dir($dataDir)) {
+        @mkdir($dataDir, 0700, true);
     }
-    return rtrim(sys_get_temp_dir(), '/\\') . '/whot_wallet_store.json';
+    $htaccess = $dataDir . '/.htaccess';
+    if (is_dir($dataDir) && !is_file($htaccess)) {
+        @file_put_contents($htaccess, "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n");
+    }
+    $indexGuard = $dataDir . '/index.php';
+    if (is_dir($dataDir) && !is_file($indexGuard)) {
+        @file_put_contents($indexGuard, "<?php http_response_code(403); exit;\n");
+    }
+    return is_dir($dataDir) ? $dataDir : $baseDir;
+}
+
+function storeFilePath(): string {
+    $dataDir = ensureProtectedDataDir();
+    $protectedPath = $dataDir . '/whot_wallet_store.json';
+    if (is_file($protectedPath)) {
+        return $protectedPath;
+    }
+    // Migrate existing legacy store file seamlessly if present
+    $legacyPaths = [
+        __DIR__ . '/.whot_wallet_store.json',
+        rtrim(sys_get_temp_dir(), '/\\') . '/whot_wallet_store.json',
+    ];
+    foreach ($legacyPaths as $legacy) {
+        if (is_file($legacy)) {
+            $raw = @file_get_contents($legacy);
+            if (is_string($raw) && $raw !== '') {
+                @file_put_contents($protectedPath, $raw, LOCK_EX);
+                @chmod($protectedPath, 0600);
+                return $protectedPath;
+            }
+        }
+    }
+    return $protectedPath;
+}
+
+function emptyStore(): array {
+    return [
+        'balances' => [],
+        'verifiedRefs' => [],
+        'pendingRefs' => [],
+        'players' => [],
+        'deposits' => [],
+        'withdrawals' => [],
+        'earnings' => [],
+    ];
 }
 
 function loadWalletStore(): array {
     $path = storeFilePath();
     if (!is_file($path)) {
-        return ['balances' => [], 'verifiedRefs' => [], 'pendingRefs' => []];
+        return emptyStore();
     }
     $raw = @file_get_contents($path);
     $decoded = is_string($raw) ? json_decode($raw, true) : null;
     if (!is_array($decoded)) {
-        return ['balances' => [], 'verifiedRefs' => [], 'pendingRefs' => []];
+        return emptyStore();
     }
-    $decoded['balances'] = is_array($decoded['balances'] ?? null) ? $decoded['balances'] : [];
-    $decoded['verifiedRefs'] = is_array($decoded['verifiedRefs'] ?? null) ? $decoded['verifiedRefs'] : [];
-    $decoded['pendingRefs'] = is_array($decoded['pendingRefs'] ?? null) ? $decoded['pendingRefs'] : [];
+    foreach (['balances', 'verifiedRefs', 'pendingRefs', 'players', 'deposits', 'withdrawals', 'earnings'] as $key) {
+        $decoded[$key] = is_array($decoded[$key] ?? null) ? $decoded[$key] : [];
+    }
     return $decoded;
 }
 
 function saveWalletStore(array $store): void {
     $path = storeFilePath();
-    @file_put_contents($path, json_encode($store, JSON_UNESCAPED_SLASHES), LOCK_EX);
+    @file_put_contents($path, json_encode($store, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX);
+    @chmod($path, 0600);
+}
+
+function upsertPlayerRecord(
+    array &$store,
+    string $playerId,
+    string $name = '',
+    string $phone = '',
+    ?int $wins = null,
+    ?int $games = null,
+    ?int $balance = null,
+    ?int $ownerEarnings = null
+): void {
+    $existing = is_array($store['players'][$playerId] ?? null) ? $store['players'][$playerId] : [];
+    $nowIso = date('Y-m-d H:i:s');
+    $currentBalance = $balance !== null
+        ? max(0, $balance)
+        : (int)($store['balances'][$playerId] ?? ($existing['balance'] ?? 0));
+
+    $store['balances'][$playerId] = $currentBalance;
+    $store['players'][$playerId] = [
+        'playerId' => $playerId,
+        'name' => $name !== '' ? $name : (string)($existing['name'] ?? 'Player'),
+        'phone' => $phone !== '' ? $phone : (string)($existing['phone'] ?? ''),
+        'balance' => $currentBalance,
+        'wins' => $wins !== null ? max(0, $wins) : (int)($existing['wins'] ?? 0),
+        'games' => $games !== null ? max(0, $games) : (int)($existing['games'] ?? 0),
+        'ownerEarnings' => $ownerEarnings !== null ? max(0, $ownerEarnings) : (int)($existing['ownerEarnings'] ?? 0),
+        'lastActive' => $nowIso,
+    ];
 }
 
 function callPaystack(string $method, string $url, string $paymentKey, ?array $body = null): array {
@@ -141,6 +229,53 @@ if ($action === 'get-balance' || $action === '') {
     ]);
 }
 
+// 2. action=sync-account (never stores plaintext PIN; admin never sees any PIN)
+if ($action === 'sync-account') {
+    $fullName = sanitizeText(getParam($jsonBody, 'fullName', 'Player'), 80);
+    $phone = sanitizePhone(getParam($jsonBody, 'phone', ''));
+    $store = loadWalletStore();
+    upsertPlayerRecord($store, $playerId, $fullName, $phone);
+    saveWalletStore($store);
+    respondJson([
+        'ok' => true,
+        'playerId' => $playerId,
+        'status' => 'synced',
+    ]);
+}
+
+// 3. action=record-match (syncs wins, games, balance, and 10% owner earnings for Admin dashboard)
+if ($action === 'record-match') {
+    $fullName = sanitizeText(getParam($jsonBody, 'fullName', ''), 80);
+    $phone = sanitizePhone(getParam($jsonBody, 'phone', ''));
+    $wins = (int)getParam($jsonBody, 'wins', '0');
+    $games = (int)getParam($jsonBody, 'games', '0');
+    $balance = (int)getParam($jsonBody, 'balance', '0');
+    $ownerEarnings = (int)getParam($jsonBody, 'ownerEarnings', '0');
+    $ownerEarningsAdded = max(0, (int)getParam($jsonBody, 'ownerEarningsAdded', '0'));
+    $stake = max(0, (int)getParam($jsonBody, 'stake', '0'));
+    $result = sanitizeText(getParam($jsonBody, 'result', ''), 24);
+
+    $store = loadWalletStore();
+    upsertPlayerRecord($store, $playerId, $fullName, $phone, $wins, $games, $balance, $ownerEarnings);
+    if ($ownerEarningsAdded > 0) {
+        $store['earnings'][] = [
+            'playerId' => $playerId,
+            'name' => $store['players'][$playerId]['name'] ?? 'Player',
+            'phone' => $store['players'][$playerId]['phone'] ?? '',
+            'stake' => $stake,
+            'result' => $result,
+            'amount' => $ownerEarningsAdded,
+            'date' => date('Y-m-d'),
+            'createdAt' => date('Y-m-d H:i:s'),
+        ];
+        if (count($store['earnings']) > 1000) {
+            $store['earnings'] = array_slice($store['earnings'], -1000);
+        }
+    }
+    saveWalletStore($store);
+    respondJson(['ok' => true, 'status' => 'recorded']);
+}
+
 if (!$isConfigured) {
     respondJson([
         'ok' => false,
@@ -151,10 +286,12 @@ if (!$isConfigured) {
     ], 500);
 }
 
-// 2. action=initialize
+// 4. action=initialize
 if ($action === 'initialize' || $action === 'start-deposit' || $action === 'create_payment') {
     $amount = (int)getParam($jsonBody, 'amount', '0');
-    $method = getParam($jsonBody, 'method', 'opay_business');
+    $method = sanitizeText(getParam($jsonBody, 'method', 'opay_business'), 40);
+    $fullName = sanitizeText(getParam($jsonBody, 'fullName', ''), 80);
+    $phone = sanitizePhone(getParam($jsonBody, 'phone', ''));
     if ($amount <= 0) {
         respondJson([
             'ok' => false,
@@ -195,7 +332,20 @@ if ($action === 'initialize' || $action === 'start-deposit' || $action === 'crea
 
     if ($res['ok'] && !empty($ps['status']) && $authUrl !== '') {
         $store = loadWalletStore();
+        upsertPlayerRecord($store, $playerId, $fullName, $phone);
+        $playerInfo = $store['players'][$playerId] ?? [];
         $store['pendingRefs'][$psRef] = $playerId;
+        $store['deposits'][$psRef] = [
+            'reference' => $psRef,
+            'playerId' => $playerId,
+            'name' => (string)($playerInfo['name'] ?? ($fullName !== '' ? $fullName : 'Player')),
+            'phone' => (string)($playerInfo['phone'] ?? $phone),
+            'amount' => $amount,
+            'method' => $method,
+            'status' => 'pending',
+            'date' => date('Y-m-d'),
+            'createdAt' => date('Y-m-d H:i:s'),
+        ];
         saveWalletStore($store);
 
         respondJson([
@@ -218,7 +368,7 @@ if ($action === 'initialize' || $action === 'start-deposit' || $action === 'crea
     ], 502);
 }
 
-// 3. action=verify
+// 5. action=verify
 if ($action === 'verify' || $action === 'confirm-deposit' || $action === 'verify_payment') {
     $reference = getParam($jsonBody, 'reference', '');
     if ($reference === '') {
@@ -249,7 +399,26 @@ if ($action === 'verify' || $action === 'confirm-deposit' || $action === 'verify
         $alreadyCredited = !empty($store['verifiedRefs'][$verifiedRef]);
         if (!$alreadyCredited) {
             $store['verifiedRefs'][$verifiedRef] = $amountNaira;
-            $store['balances'][$targetPlayer] = (int)($store['balances'][$targetPlayer] ?? 0) + $amountNaira;
+            $nextBalance = (int)($store['balances'][$targetPlayer] ?? 0) + $amountNaira;
+            $store['balances'][$targetPlayer] = $nextBalance;
+            upsertPlayerRecord($store, $targetPlayer, '', '', null, null, $nextBalance, null);
+
+            $existingDeposit = is_array($store['deposits'][$verifiedRef] ?? null) ? $store['deposits'][$verifiedRef] : [];
+            $playerInfo = $store['players'][$targetPlayer] ?? [];
+            $txMethod = sanitizeText((string)($txData['metadata']['method'] ?? ($existingDeposit['method'] ?? 'online')), 40);
+            $store['deposits'][$verifiedRef] = [
+                'reference' => $verifiedRef,
+                'playerId' => $targetPlayer,
+                'name' => (string)($existingDeposit['name'] ?? ($playerInfo['name'] ?? 'Player')),
+                'phone' => (string)($existingDeposit['phone'] ?? ($playerInfo['phone'] ?? '')),
+                'amount' => $amountNaira,
+                'method' => $txMethod,
+                'status' => 'success',
+                'date' => (string)($existingDeposit['date'] ?? date('Y-m-d')),
+                'createdAt' => (string)($existingDeposit['createdAt'] ?? date('Y-m-d H:i:s')),
+                'verifiedAt' => date('Y-m-d H:i:s'),
+            ];
+
             unset($store['pendingRefs'][$verifiedRef]);
             saveWalletStore($store);
         }
@@ -275,6 +444,60 @@ if ($action === 'verify' || $action === 'confirm-deposit' || $action === 'verify
         'amount' => 0,
         'status' => $txStatus !== '' ? $txStatus : 'pending',
         'message' => 'Payment not confirmed yet.',
+    ]);
+}
+
+// 6. action=withdraw
+if ($action === 'withdraw') {
+    $amount = (int)getParam($jsonBody, 'amount', '0');
+    $bankName = sanitizeText(getParam($jsonBody, 'bankName', ''), 60);
+    $accountNumber = sanitizePhone(getParam($jsonBody, 'accountNumber', ''));
+    $accountName = sanitizeText(getParam($jsonBody, 'accountName', ''), 80);
+    $fullName = sanitizeText(getParam($jsonBody, 'fullName', ''), 80);
+    $phone = sanitizePhone(getParam($jsonBody, 'phone', ''));
+
+    if ($amount <= 0 || $bankName === '' || strlen($accountNumber) !== 10 || $accountName === '') {
+        respondJson([
+            'ok' => false,
+            'accepted' => false,
+            'success' => false,
+            'debitedAmount' => 0,
+            'status' => 'invalid_request',
+            'message' => 'Enter valid bank details and withdrawal amount.',
+        ], 400);
+    }
+
+    $store = loadWalletStore();
+    upsertPlayerRecord($store, $playerId, $fullName !== '' ? $fullName : $accountName, $phone);
+    $playerInfo = $store['players'][$playerId] ?? [];
+    $currentServerBal = (int)($store['balances'][$playerId] ?? 0);
+    $nextServerBal = max(0, $currentServerBal - $amount);
+    upsertPlayerRecord($store, $playerId, '', '', null, null, $nextServerBal, null);
+
+    $ref = 'WDR' . time() . '_' . substr(md5($playerId . microtime(true)), 0, 6);
+    $store['withdrawals'][$ref] = [
+        'reference' => $ref,
+        'playerId' => $playerId,
+        'name' => (string)($playerInfo['name'] ?? ($fullName !== '' ? $fullName : $accountName)),
+        'phone' => (string)($playerInfo['phone'] ?? $phone),
+        'amount' => $amount,
+        'bankName' => $bankName,
+        'accountNumber' => $accountNumber,
+        'accountName' => $accountName,
+        'status' => 'pending',
+        'date' => date('Y-m-d'),
+        'createdAt' => date('Y-m-d H:i:s'),
+    ];
+    saveWalletStore($store);
+
+    respondJson([
+        'ok' => true,
+        'reference' => $ref,
+        'accepted' => true,
+        'success' => true,
+        'debitedAmount' => $amount,
+        'status' => 'pending',
+        'message' => "₦$amount withdrawal request sent to $bankName ($accountNumber - $accountName).",
     ]);
 }
 

@@ -36,6 +36,8 @@ data class CreateDepositRequest(
   @Json(name = "method") val method: String,
   @Json(name = "playerId") val playerId: String,
   @Json(name = "email") val email: String,
+  @Json(name = "phone") val phone: String? = null,
+  @Json(name = "fullName") val fullName: String? = null,
 )
 
 data class GetBalanceResponse(
@@ -94,6 +96,8 @@ data class WithdrawRequest(
   @Json(name = "accountNumber") val accountNumber: String,
   @Json(name = "accountName") val accountName: String,
   @Json(name = "playerId") val playerId: String,
+  @Json(name = "phone") val phone: String? = null,
+  @Json(name = "fullName") val fullName: String? = null,
 )
 
 data class WithdrawResponse(
@@ -120,6 +124,21 @@ data class AccountSyncRequest(
   @Json(name = "phone") val phone: String,
   @Json(name = "fullName") val fullName: String,
   @Json(name = "pinHash") val pinHash: String,
+)
+
+@JsonClass(generateAdapter = true)
+data class MatchSyncRequest(
+  @Json(name = "action") val action: String = "record-match",
+  @Json(name = "playerId") val playerId: String,
+  @Json(name = "phone") val phone: String,
+  @Json(name = "fullName") val fullName: String,
+  @Json(name = "wins") val wins: Int,
+  @Json(name = "games") val games: Int,
+  @Json(name = "balance") val balance: Int,
+  @Json(name = "ownerEarnings") val ownerEarnings: Int,
+  @Json(name = "ownerEarningsAdded") val ownerEarningsAdded: Int,
+  @Json(name = "stake") val stake: Int,
+  @Json(name = "result") val result: String,
 )
 
 interface PaymentApiService {
@@ -167,6 +186,13 @@ interface PaymentApiService {
     @Url endpointUrl: String,
     @Query("action") action: String = "sync-account",
     @Body request: AccountSyncRequest,
+  ): Response<ResponseBody>
+
+  @POST
+  suspend fun syncMatchRaw(
+    @Url endpointUrl: String,
+    @Query("action") action: String = "record-match",
+    @Body request: MatchSyncRequest,
   ): Response<ResponseBody>
 }
 

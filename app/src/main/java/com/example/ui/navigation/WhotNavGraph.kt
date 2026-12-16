@@ -215,6 +215,9 @@ fun WhotNavGraph(appViewModel: AppViewModel) {
           repository = appViewModel.repository,
           stake = stake,
           soundManager = appViewModel.soundManager,
+          onMatchRecorded = { updatedStats, ownerAdded, matchStake, matchResult ->
+            appViewModel.syncMatchResultBestEffort(updatedStats, ownerAdded, matchStake, matchResult)
+          },
         ),
       )
       GameScreen(

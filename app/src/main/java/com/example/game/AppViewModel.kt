@@ -9,11 +9,13 @@ import com.example.data.AuthActionResult
 import com.example.data.PlayerStatsRepository
 import com.example.model.AuthState
 import com.example.model.LeaderboardPlayer
+import com.example.model.MatchResult
 import com.example.model.PlayerStats
 import com.example.network.AccountSyncRequest
 import com.example.network.CreateDepositRequest
 import com.example.network.CreateDepositResponse
 import com.example.network.GetBalanceResponse
+import com.example.network.MatchSyncRequest
 import com.example.network.PaymentBackendClient
 import com.example.network.PaymentJsonParser
 import com.example.network.PaymentProviderUnavailableException
@@ -200,6 +202,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fullName: String,
     pinHash: String,
   ) {
+    if (BuildConfig.PLAY_STORE_FUN_MODE) return
     viewModelScope.launch {
       runCatching {
         PaymentBackendClient.service.syncAccountRaw(
@@ -209,6 +212,35 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             phone = phone,
             fullName = fullName,
             pinHash = pinHash,
+          ),
+        )
+      }
+    }
+  }
+
+  fun syncMatchResultBestEffort(
+    stats: PlayerStats,
+    ownerEarningsAdded: Int,
+    stake: Int,
+    result: MatchResult,
+  ) {
+    if (BuildConfig.PLAY_STORE_FUN_MODE || !authState.value.isLoggedIn) return
+    val account = authState.value.currentAccount ?: return
+    viewModelScope.launch {
+      runCatching {
+        PaymentBackendClient.service.syncMatchRaw(
+          endpointUrl = PaymentBackendClient.endpointUrl,
+          request = MatchSyncRequest(
+            playerId = account.playerId,
+            phone = account.phone,
+            fullName = account.fullName,
+            wins = stats.wins,
+            games = stats.games,
+            balance = stats.balance,
+            ownerEarnings = stats.ownerEarnings,
+            ownerEarningsAdded = ownerEarningsAdded,
+            stake = stake,
+            result = result.name,
           ),
         )
       }
@@ -413,6 +445,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     playerId: String,
     email: String,
   ): Pair<Response<ResponseBody>, CreateDepositResponse> {
+    val currentAccount = authState.value.currentAccount
     var httpResponse = api.createDepositRaw(
       endpointUrl = endpoint,
       action = action,
@@ -422,6 +455,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         method = method,
         playerId = playerId,
         email = email,
+        phone = currentAccount?.phone,
+        fullName = currentAccount?.fullName,
       ),
     )
     var rawText = extractBodyText(httpResponse)
@@ -579,6 +614,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
       }
       try {
         val playerId = repository.getOrCreatePlayerId()
+        val currentAccount = authState.value.currentAccount
         val httpResponse = api.submitWithdrawalRaw(
           endpointUrl = endpoint,
           request = WithdrawRequest(
@@ -587,6 +623,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             accountNumber = accountNumber,
             accountName = accountName,
             playerId = playerId,
+            phone = currentAccount?.phone,
+            fullName = currentAccount?.fullName,
           ),
         )
         val rawText = extractBodyText(httpResponse)
