@@ -86,6 +86,7 @@ import com.example.game.ProviderConnectionStatus
 import com.example.game.WalletUiState
 import com.example.model.PlayerStats
 import com.example.ui.components.NaijaFeltBackdrop
+import com.example.ui.components.SoundToggleIconButton
 import com.example.ui.components.VendollsTopBar
 import com.example.ui.theme.CardIvory
 import com.example.ui.theme.CrispWhite
@@ -114,6 +115,9 @@ fun WalletScreen(
   stats: PlayerStats,
   walletState: WalletUiState,
   isPlayStoreFunMode: Boolean = false,
+  soundEnabled: Boolean = true,
+  onToggleSound: () -> Unit = {},
+  onAnnounceWallet: () -> Unit = {},
   onBackClick: () -> Unit,
   onCheckConnection: () -> Unit,
   onStartDeposit: (amount: Int, method: String) -> Unit,
@@ -132,6 +136,7 @@ fun WalletScreen(
   LaunchedEffect(isPlayStoreFunMode) {
     if (!isPlayStoreFunMode) {
       onCheckConnection()
+      onAnnounceWallet()
     }
   }
 
@@ -237,7 +242,16 @@ fun WalletScreen(
     containerColor = Color.Transparent,
     contentWindowInsets = WindowInsets.safeDrawing,
     topBar = {
-      VendollsTopBar(title = "Wallet", onBackClick = onBackClick)
+      VendollsTopBar(
+        title = "Wallet",
+        onBackClick = onBackClick,
+        actions = {
+          SoundToggleIconButton(
+            soundEnabled = soundEnabled,
+            onToggle = onToggleSound,
+          )
+        },
+      )
     },
     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
   ) { innerPadding ->

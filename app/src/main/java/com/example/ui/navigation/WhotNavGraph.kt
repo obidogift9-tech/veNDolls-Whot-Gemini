@@ -39,6 +39,7 @@ fun WhotNavGraph(appViewModel: AppViewModel) {
   val navController = rememberNavController()
   val stats by appViewModel.stats.collectAsStateWithLifecycle()
   val leaderboard by appViewModel.leaderboard.collectAsStateWithLifecycle()
+  val soundEnabled by appViewModel.soundEnabled.collectAsStateWithLifecycle()
   val isPlayStoreFunMode = BuildConfig.PLAY_STORE_FUN_MODE
 
   NavHost(
@@ -59,6 +60,8 @@ fun WhotNavGraph(appViewModel: AppViewModel) {
     composable(WhotRoutes.ROUTE_DASHBOARD) {
       DashboardScreen(
         stats = stats,
+        soundEnabled = soundEnabled,
+        onToggleSound = { appViewModel.toggleSound() },
         onPlayClick = {
           navController.navigate(WhotRoutes.ROUTE_STAKES) { launchSingleTop = true }
         },
@@ -103,11 +106,14 @@ fun WhotNavGraph(appViewModel: AppViewModel) {
         factory = WhotGameViewModel.Factory(
           repository = appViewModel.repository,
           stake = stake,
+          soundManager = appViewModel.soundManager,
         ),
       )
       GameScreen(
         viewModel = gameViewModel,
         currentBalance = stats.balance,
+        soundEnabled = soundEnabled,
+        onToggleSound = { appViewModel.toggleSound() },
         onBackClick = { navController.popBackStack() },
         onRulesClick = {
           navController.navigate(WhotRoutes.ROUTE_RULES) { launchSingleTop = true }
@@ -135,6 +141,9 @@ fun WhotNavGraph(appViewModel: AppViewModel) {
         stats = stats,
         walletState = walletState,
         isPlayStoreFunMode = isPlayStoreFunMode,
+        soundEnabled = soundEnabled,
+        onToggleSound = { appViewModel.toggleSound() },
+        onAnnounceWallet = { appViewModel.announceWalletOpened() },
         onBackClick = { navController.popBackStack() },
         onCheckConnection = { appViewModel.checkWalletConnection() },
         onStartDeposit = { amount, method -> appViewModel.startHiddenDeposit(amount, method) },

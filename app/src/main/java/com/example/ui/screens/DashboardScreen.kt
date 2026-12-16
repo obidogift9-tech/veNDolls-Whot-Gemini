@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.PlayerStats
 import com.example.ui.components.NaijaFeltBackdrop
+import com.example.ui.components.SoundToggleIconButton
 import com.example.ui.components.StatBadgeCircle
 import com.example.ui.components.VendollsTopBar
 import com.example.ui.theme.CardIvory
@@ -71,6 +72,8 @@ import com.example.ui.theme.SoftWhite
 @Composable
 fun DashboardScreen(
   stats: PlayerStats,
+  soundEnabled: Boolean = true,
+  onToggleSound: () -> Unit = {},
   onPlayClick: () -> Unit,
   onRulesClick: () -> Unit,
   onLeaderboardClick: () -> Unit,
@@ -81,7 +84,15 @@ fun DashboardScreen(
     containerColor = Color.Transparent,
     contentWindowInsets = WindowInsets.safeDrawing,
     topBar = {
-      VendollsTopBar(title = stringResource(R.string.app_name))
+      VendollsTopBar(
+        title = stringResource(R.string.app_name),
+        actions = {
+          SoundToggleIconButton(
+            soundEnabled = soundEnabled,
+            onToggle = onToggleSound,
+          )
+        },
+      )
     },
   ) { innerPadding ->
     NaijaFeltBackdrop {

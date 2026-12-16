@@ -77,4 +77,20 @@ class WhotDeckAndStakeTest {
     assertEquals(500, draw.nextBalance)
     assertEquals(50, draw.nextOwnerEarnings)
   }
+
+  @Test
+  fun countHandPointsCalculatesNumberSpecialAndWhot20Values() {
+    val hand = listOf(
+      WhotCard(number = 4, shape = WhotShape.CIRCLE),   // 4
+      WhotCard(number = 10, shape = WhotShape.TRIANGLE), // 10
+      WhotCard(number = 2, shape = WhotShape.CROSS),    // Pick Two = 2
+      WhotCard(number = 5, shape = WhotShape.STAR),     // Pick Three = 5
+      WhotCard(number = 1, shape = WhotShape.SQUARE),   // Hold On = 1
+      WhotCard(number = 8, shape = WhotShape.CIRCLE),   // Suspension = 8
+      WhotCard(number = 14, shape = WhotShape.STAR),    // General Market = 14
+      WhotCard(number = 20, shape = WhotShape.WHOT),    // Whot 20 = 20
+    )
+    assertEquals(64, WhotCard.countHandPoints(hand))
+    assertEquals(0, WhotCard.countHandPoints(emptyList()))
+  }
 }

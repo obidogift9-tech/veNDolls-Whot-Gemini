@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -134,6 +136,24 @@ fun VendollsTopBar(
       titleContentColor = CrispWhite,
     ),
   )
+}
+
+@Composable
+fun SoundToggleIconButton(
+  soundEnabled: Boolean,
+  onToggle: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  IconButton(
+    onClick = onToggle,
+    modifier = modifier.testTag("sound_toggle_button"),
+  ) {
+    Icon(
+      imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+      contentDescription = if (soundEnabled) "Sound On" else "Sound Off",
+      tint = if (soundEnabled) NaijaGold else CrispWhite.copy(alpha = 0.65f),
+    )
+  }
 }
 
 @Composable

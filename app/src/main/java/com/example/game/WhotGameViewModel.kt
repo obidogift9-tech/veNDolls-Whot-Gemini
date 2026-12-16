@@ -3,6 +3,7 @@ package com.example.game
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.audio.WhotSoundManager
 import com.example.data.PlayerStatsRepository
 import com.example.model.MatchResult
 import com.example.model.MatchSettlement
@@ -26,6 +27,11 @@ data class MatchOutcome(
   val newBalance: Int,
   val ownerEarningsAdded: Int,
   val winnerPayout: Int,
+  val remainingCardsCount: Int = 0,
+  val remainingCards: List<WhotCard> = emptyList(),
+  val totalPointsCounted: Int = 0,
+  val playerDrawCardsCount: Int = 0,
+  val computerDrawCardsCount: Int = 0,
 ) {
   val playerWon: Boolean get() = result == MatchResult.PLAYER_WIN
 }
@@ -48,6 +54,7 @@ data class GameUiState(
 class WhotGameViewModel(
   private val repository: PlayerStatsRepository,
   private val stake: Int,
+  private val soundManager: WhotSoundManager? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(GameUiState(stake = stake))
@@ -112,6 +119,7 @@ class WhotGameViewModel(
         playerWinsCount = currentStats.wins,
         outcome = null,
       )
+      soundManager?.speak("Welcome to veNDolls Whot. Your turn.")
     }
   }
 
@@ -145,39 +153,49 @@ class WhotGameViewModel(
     topCard = card
     calledShape = null
     consecutiveEmptyPasses = 0
+    soundManager?.playCardDrop()
 
     if (playerHand.isEmpty()) {
       finishMatch(MatchResult.PLAYER_WIN)
       return
     }
 
+    val lastCardPrefix = if (playerHand.size == 1) "Last Card! " else ""
+
     when (card.number) {
       20 -> {
         awaitingShapeChoice = true
         publishState("WHOT 20! Call the next shape.")
+        soundManager?.speak("${lastCardPrefix}Whot 20!")
       }
       1 -> {
         publishState("1 Hold On - play again!")
+        soundManager?.speak("${lastCardPrefix}Hold On!")
       }
       2 -> {
         val drawn = drawCardsFor(computerHand, 2)
         publishState("2 Pick Two - Computer pick $drawn, miss turn. Play again!")
+        soundManager?.speak("${lastCardPrefix}Pick Two!")
       }
       5 -> {
         val drawn = drawCardsFor(computerHand, 3)
         publishState("5 Pick Three - Computer pick $drawn, miss turn. Play again!")
+        soundManager?.speak("${lastCardPrefix}Pick Three!")
       }
       8 -> {
         publishState("8 Suspension - Computer miss turn. Play again!")
+        soundManager?.speak("${lastCardPrefix}Suspension!")
       }
       14 -> {
         drawCardsFor(playerHand, 1)
         drawCardsFor(computerHand, 1)
         publishState("14 General Market - everybody pick 1. Play again!")
+        soundManager?.speak("${lastCardPrefix}General Market!")
       }
       else -> {
         isPlayerTurn = false
         publishState("You play ${card.label}. Computer thinking...")
+        soundManager?.speak("${lastCardPrefix}Computer Turn.")
         scheduleComputerTurn()
       }
     }
@@ -189,6 +207,7 @@ class WhotGameViewModel(
     calledShape = shape
     isPlayerTurn = false
     publishState("You call ${shape.displayName}. Computer must play ${shape.displayName}.")
+    soundManager?.speak("${shape.displayName.lowercase().replaceFirstChar { it.uppercase() }}. Computer Turn.")
     scheduleComputerTurn()
   }
 
@@ -211,8 +230,10 @@ class WhotGameViewModel(
       return
     }
     consecutiveEmptyPasses = 0
+    soundManager?.playCardDrop()
     isPlayerTurn = false
     publishState("You DRAW 1 card. Computer turn...")
+    soundManager?.speak("Computer Turn.")
     scheduleComputerTurn()
   }
 
@@ -232,11 +253,14 @@ class WhotGameViewModel(
           }
           isPlayerTurn = true
           publishState("Draw pile finish. Your turn.")
+          soundManager?.speak("Your Turn!")
           return@launch
         }
         consecutiveEmptyPasses = 0
+        soundManager?.playCardDrop()
         isPlayerTurn = true
         publishState("Computer no get card - e DRAW 1. Your turn.")
+        soundManager?.speak("Your Turn!")
         return@launch
       }
 
@@ -245,11 +269,14 @@ class WhotGameViewModel(
       topCard = pick
       calledShape = null
       consecutiveEmptyPasses = 0
+      soundManager?.playCardDrop()
 
       if (computerHand.isEmpty()) {
         finishMatch(MatchResult.HOUSE_WIN)
         return@launch
       }
+
+      val lastCardPrefix = if (computerHand.size == 1) "Last Card! " else ""
 
       when (pick.number) {
         20 -> {
@@ -257,34 +284,41 @@ class WhotGameViewModel(
           calledShape = bestShape
           isPlayerTurn = true
           publishState("Computer played WHOT 20 and called ${bestShape.displayName}! Your turn.")
+          soundManager?.speak("${lastCardPrefix}Whot 20! Your Turn!")
         }
         1 -> {
           publishState("Computer played ${pick.label} (Hold On) and plays again...")
+          soundManager?.speak("${lastCardPrefix}Hold On!")
           scheduleComputerTurn()
         }
         2 -> {
           val drawn = drawCardsFor(playerHand, 2)
           publishState("Computer played ${pick.label} (Pick Two)! You pick $drawn. Computer plays again...")
+          soundManager?.speak("${lastCardPrefix}Pick Two!")
           scheduleComputerTurn()
         }
         5 -> {
           val drawn = drawCardsFor(playerHand, 3)
           publishState("Computer played ${pick.label} (Pick Three)! You pick $drawn. Computer plays again...")
+          soundManager?.speak("${lastCardPrefix}Pick Three!")
           scheduleComputerTurn()
         }
         8 -> {
           publishState("Computer played ${pick.label} (Suspension)! You miss turn. Computer plays again...")
+          soundManager?.speak("${lastCardPrefix}Suspension!")
           scheduleComputerTurn()
         }
         14 -> {
           drawCardsFor(playerHand, 1)
           drawCardsFor(computerHand, 1)
           publishState("Computer played ${pick.label} (General Market)! Everybody pick 1. Computer plays again...")
+          soundManager?.speak("${lastCardPrefix}General Market!")
           scheduleComputerTurn()
         }
         else -> {
           isPlayerTurn = true
           publishState("Computer play ${pick.label}. Your turn.")
+          soundManager?.speak("${lastCardPrefix}Your Turn!")
         }
       }
     }
@@ -325,6 +359,13 @@ class WhotGameViewModel(
     isPlayerTurn = false
     awaitingShapeChoice = false
 
+    val remainingCards = when (result) {
+      MatchResult.PLAYER_WIN -> computerHand.toList()
+      MatchResult.HOUSE_WIN -> playerHand.toList()
+      MatchResult.DRAW -> playerHand.toList() + computerHand.toList()
+    }
+    val totalPointsCounted = WhotCard.countHandPoints(remainingCards)
+
     viewModelScope.launch {
       val currentStats = repository.playerStatsFlow.first()
       val settlement = MatchSettlement.calculate(
@@ -342,6 +383,11 @@ class WhotGameViewModel(
         newBalance = updatedStats.balance,
         ownerEarningsAdded = settlement.ownerEarningsAdded,
         winnerPayout = settlement.playerPayout,
+        remainingCardsCount = remainingCards.size,
+        remainingCards = remainingCards,
+        totalPointsCounted = totalPointsCounted,
+        playerDrawCardsCount = playerHand.size,
+        computerDrawCardsCount = computerHand.size,
       )
       val bannerText = when (result) {
         MatchResult.PLAYER_WIN -> if (stake > 0) "You Win ₦${settlement.playerPayout}" else "You Win!"
@@ -363,6 +409,19 @@ class WhotGameViewModel(
           outcome = outcome,
         )
       }
+
+      val finishSpeech = when (result) {
+        MatchResult.PLAYER_WIN -> if (stake > 0) {
+          "Game Over! You Win! Let us count. Computer has ${remainingCards.size} cards left. Total $totalPointsCounted points. You won ${settlement.playerPayout} Naira."
+        } else {
+          "Game Over! You Win! Let us count. Computer has ${remainingCards.size} cards left. Total $totalPointsCounted points."
+        }
+        MatchResult.HOUSE_WIN ->
+          "Game Over! House Wins! Let us count. You have ${remainingCards.size} cards left. Total $totalPointsCounted points. House won this game."
+        MatchResult.DRAW ->
+          "Game Over! Draw Game! Let us count. No winner."
+      }
+      soundManager?.speak(finishSpeech, rate = 0.84f)
     }
   }
 
@@ -385,10 +444,15 @@ class WhotGameViewModel(
   class Factory(
     private val repository: PlayerStatsRepository,
     private val stake: Int,
+    private val soundManager: WhotSoundManager? = null,
   ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-      return WhotGameViewModel(repository = repository, stake = stake) as T
+      return WhotGameViewModel(
+        repository = repository,
+        stake = stake,
+        soundManager = soundManager,
+      ) as T
     }
   }
 }

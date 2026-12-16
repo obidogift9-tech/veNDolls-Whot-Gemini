@@ -3,6 +3,8 @@ package com.example.game
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
+import com.example.audio.WhotSoundManager
 import com.example.data.PlayerStatsRepository
 import com.example.model.LeaderboardPlayer
 import com.example.model.PlayerStats
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -57,6 +60,37 @@ data class WalletUiState(
 class AppViewModel(application: Application) : AndroidViewModel(application) {
 
   val repository = PlayerStatsRepository(application.applicationContext)
+  val soundManager = WhotSoundManager(application.applicationContext)
+
+  val soundEnabled: StateFlow<Boolean> = repository.soundEnabledFlow.stateIn(
+    scope = viewModelScope,
+    started = SharingStarted.Eagerly,
+    initialValue = true,
+  )
+
+  init {
+    viewModelScope.launch {
+      repository.soundEnabledFlow.collect { enabled ->
+        soundManager.setSoundEnabled(enabled)
+      }
+    }
+  }
+
+  fun toggleSound() {
+    val next = !soundEnabled.value
+    soundManager.setSoundEnabled(next)
+    viewModelScope.launch {
+      repository.setSoundEnabled(next)
+    }
+  }
+
+  fun announceWalletOpened() {
+    if (BuildConfig.PLAY_STORE_FUN_MODE) return
+    viewModelScope.launch {
+      val balance = repository.playerStatsFlow.first().balance
+      soundManager.speak("Welcome to your Wallet. Your balance is $balance Naira.")
+    }
+  }
 
   val stats: StateFlow<PlayerStats> = repository.playerStatsFlow.stateIn(
     scope = viewModelScope,
@@ -327,6 +361,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             reference = verifyRef,
             amount = credited,
           )
+          if (newlyCredited) {
+            val newBalance = repository.playerStatsFlow.first().balance
+            soundManager.speak("Deposit successful! Your new balance is $newBalance Naira.")
+          }
           _walletState.update {
             it.copy(
               isLoading = false,
@@ -420,6 +458,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (response.isAccepted) {
           val debit = if (response.debitedAmount > 0) response.debitedAmount else amount
           repository.debitVerifiedWithdrawal(debit)
+          val newBalance = repository.playerStatsFlow.first().balance
+          soundManager.speak("Withdrawal successful! Your new balance is $newBalance Naira.")
         }
         _walletState.update {
           it.copy(
@@ -493,5 +533,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     "palmpay" -> "com.transsnet.palmpay"
     "moniepoint" -> "com.moniepoint.personal"
     else -> null
+  }
+
+  override fun onCleared() {
+    soundManager.shutdown()
+    super.onCleared()
   }
 }

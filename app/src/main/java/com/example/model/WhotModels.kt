@@ -21,12 +21,17 @@ data class WhotCard(
   val label: String
     get() = if (number == 20) "WHOT 20" else "$number ${shape.displayName}"
 
+  val pointValue: Int
+    get() = number
+
   val isSpecial: Boolean
     get() = number in SPECIAL_NUMBERS
 
   companion object {
     val NAIJA_NUMBERS = listOf(1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 14)
     val SPECIAL_NUMBERS = setOf(1, 2, 5, 8, 14, 20)
+
+    fun countHandPoints(cards: List<WhotCard>): Int = cards.sumOf { it.pointValue }
 
     fun createNaijaDeck(): List<WhotCard> {
       val cards = mutableListOf<WhotCard>()

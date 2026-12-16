@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
@@ -55,6 +57,7 @@ import com.example.game.WhotGameViewModel
 import com.example.model.MatchResult
 import com.example.model.WhotShape
 import com.example.ui.components.NaijaFeltBackdrop
+import com.example.ui.components.SoundToggleIconButton
 import com.example.ui.components.VendollsTopBar
 import com.example.ui.components.WhotCardBack
 import com.example.ui.components.WhotPlayingCard
@@ -74,6 +77,8 @@ import com.example.ui.theme.SoftWhite
 fun GameScreen(
   viewModel: WhotGameViewModel,
   currentBalance: Int,
+  soundEnabled: Boolean = true,
+  onToggleSound: () -> Unit = {},
   onBackClick: () -> Unit,
   onRulesClick: () -> Unit,
 ) {
@@ -87,6 +92,10 @@ fun GameScreen(
         title = if (state.stake == 0) "Play vs Computer (FREE)" else "Play vs Computer - ₦${state.stake}",
         onBackClick = onBackClick,
         actions = {
+          SoundToggleIconButton(
+            soundEnabled = soundEnabled,
+            onToggle = onToggleSound,
+          )
           IconButton(
             onClick = onRulesClick,
             modifier = Modifier.testTag("game_rules_button"),
@@ -451,46 +460,132 @@ private fun MatchOutcomeDialog(
   onPlayAgain: () -> Unit,
   onBackToDashboard: () -> Unit,
 ) {
-  val titleText = when (outcome.result) {
-    MatchResult.PLAYER_WIN -> if (outcome.stake > 0) "You Win ₦${outcome.winnerPayout}" else "You Win!"
-    MatchResult.HOUSE_WIN -> "House Wins"
-    MatchResult.DRAW -> "Match Draw"
+  val winnerLine = when (outcome.result) {
+    MatchResult.PLAYER_WIN -> "Winner: You"
+    MatchResult.HOUSE_WIN -> "Winner: House"
+    MatchResult.DRAW -> "Winner: Draw"
   }
 
-  val bodyText = when (outcome.result) {
+  val cardsLeftLine = when (outcome.result) {
+    MatchResult.PLAYER_WIN -> "Cards Left: Computer has ${outcome.remainingCardsCount} cards"
+    MatchResult.HOUSE_WIN -> "Cards Left: You have ${outcome.remainingCardsCount} cards"
+    MatchResult.DRAW -> "Cards Left: You ${outcome.playerDrawCardsCount} • Computer ${outcome.computerDrawCardsCount}"
+  }
+
+  val pointsCountLine = "Total Points Counted: ${outcome.totalPointsCounted} points"
+
+  val payoutHeadline = when (outcome.result) {
+    MatchResult.PLAYER_WIN -> if (outcome.stake > 0) "You Won: ₦${outcome.winnerPayout}" else "You Win! (FREE Game)"
+    MatchResult.HOUSE_WIN -> "House Won"
+    MatchResult.DRAW -> "Draw Game - No Winner"
+  }
+
+  val settlementDetails = when (outcome.result) {
     MatchResult.PLAYER_WIN -> if (outcome.stake == 0) {
-      "Wins now: ${outcome.newWins}.\nNo money - FREE game."
+      "Wins now: ${outcome.newWins} • Free practice round."
     } else {
-      "Pot: ₦${outcome.pot} (Player ₦${outcome.stake} + House ₦${outcome.stake})\nYou Win ₦${outcome.winnerPayout} (90%)\nOwner Earnings: +₦${outcome.ownerEarningsAdded} (10%)\nYour Balance now: ₦${outcome.newBalance}"
+      "Pot: ₦${outcome.pot} (Player ₦${outcome.stake} + House ₦${outcome.stake})\n" +
+        "Owner Earnings: +₦${outcome.ownerEarningsAdded} (10%)\n" +
+        "Your Balance now: ₦${outcome.newBalance}"
     }
     MatchResult.HOUSE_WIN -> if (outcome.stake == 0) {
-      "House Wins this round. Try again."
+      "Try again next round."
     } else {
-      "House Wins! Pot ₦${outcome.pot} (100%) goes to Owner Earnings.\nYou staked ₦${outcome.stake}.\nYour Balance now: ₦${outcome.newBalance}"
+      "Pot ₦${outcome.pot} (100%) goes to Owner Earnings.\n" +
+        "You staked ₦${outcome.stake}.\n" +
+        "Your Balance now: ₦${outcome.newBalance}"
     }
     MatchResult.DRAW -> if (outcome.stake == 0) {
-      "No playable cards left. Match ended in a draw."
+      "No playable cards left."
     } else {
-      "No playable cards left.\nStake ₦${outcome.stake} returned to your balance.\nOwner Earnings: ₦0\nYour Balance now: ₦${outcome.newBalance}"
+      "Stake ₦${outcome.stake} returned to your balance.\n" +
+        "Owner Earnings: ₦0\n" +
+        "Your Balance now: ₦${outcome.newBalance}"
     }
+  }
+
+  val cardBreakdown = if (outcome.remainingCards.isNotEmpty()) {
+    outcome.remainingCards.joinToString(", ") { "${it.label} (${it.pointValue})" }
+  } else {
+    ""
   }
 
   AlertDialog(
     onDismissRequest = {},
     containerColor = RoyalPurple,
     title = {
-      Text(
-        text = titleText,
-        style = MaterialTheme.typography.headlineMedium,
-        color = if (outcome.result == MatchResult.PLAYER_WIN) NaijaGold else CrispWhite,
-      )
+      Column {
+        Text(
+          text = "GAME OVER",
+          style = MaterialTheme.typography.headlineMedium,
+          fontWeight = FontWeight.ExtraBold,
+          color = NaijaGold,
+          modifier = Modifier.testTag("game_over_title"),
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = winnerLine,
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          color = CrispWhite,
+          modifier = Modifier.testTag("game_over_winner"),
+        )
+      }
     },
     text = {
-      Text(
-        text = bodyText,
-        style = MaterialTheme.typography.bodyLarge,
-        color = NaijaGoldSoft,
-      )
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = EmeraldFeltDark.copy(alpha = 0.85f),
+          border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.4f)),
+        ) {
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = cardsLeftLine,
+              style = MaterialTheme.typography.bodyLarge,
+              fontWeight = FontWeight.SemiBold,
+              color = CrispWhite,
+              modifier = Modifier.testTag("game_over_cards_left"),
+            )
+            Text(
+              text = pointsCountLine,
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              color = NaijaGold,
+              modifier = Modifier.testTag("game_over_points_counted"),
+            )
+            if (cardBreakdown.isNotEmpty()) {
+              Text(
+                text = "Cards: $cardBreakdown",
+                style = MaterialTheme.typography.bodySmall,
+                color = MutedWhite,
+              )
+            }
+          }
+        }
+
+        Text(
+          text = payoutHeadline,
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.ExtraBold,
+          color = if (outcome.result == MatchResult.PLAYER_WIN) NaijaGold else CrispWhite,
+          modifier = Modifier.testTag("game_over_payout"),
+        )
+
+        Text(
+          text = settlementDetails,
+          style = MaterialTheme.typography.bodyMedium,
+          color = NaijaGoldSoft,
+        )
+      }
     },
     dismissButton = {
       if (canPlayAgain) {

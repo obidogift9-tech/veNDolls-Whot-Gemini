@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -27,6 +28,17 @@ class PlayerStatsRepository(private val context: Context) {
     val OWNER_EARNINGS = intPreferencesKey("owner_earnings")
     val PLAYER_ID = stringPreferencesKey("player_id")
     val VERIFIED_REFS = stringSetPreferencesKey("verified_deposit_refs")
+    val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
+  }
+
+  val soundEnabledFlow: Flow<Boolean> = context.whotDataStore.data.map { prefs ->
+    prefs[Keys.SOUND_ENABLED] ?: true
+  }
+
+  suspend fun setSoundEnabled(enabled: Boolean) {
+    context.whotDataStore.edit { prefs ->
+      prefs[Keys.SOUND_ENABLED] = enabled
+    }
   }
 
   val playerStatsFlow: Flow<PlayerStats> = context.whotDataStore.data.map { prefs ->
