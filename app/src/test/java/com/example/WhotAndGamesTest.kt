@@ -1,12 +1,17 @@
 package com.example
 
 import com.example.ads.WhotAdManager
+import com.example.model.ClassicLudoRules
 import com.example.model.DailyChallengeCatalog
 import com.example.model.FunModeCoins
 import com.example.model.HubStats
+import com.example.model.HustleContent
 import com.example.model.HustleUpgrade
+import com.example.model.LudoColor
 import com.example.model.LudoRules
 import com.example.model.MatchResult
+import com.example.model.NaijaCityWorld
+import com.example.model.PenaltyTournamentLevel
 import com.example.model.WhotCard
 import com.example.model.WhotShape
 import org.junit.Assert.assertEquals
@@ -99,5 +104,41 @@ class WhotAndGamesTest {
     )
     assertEquals(64, WhotCard.countHandPoints(hand))
     assertEquals(0, WhotCard.countHandPoints(emptyList()))
+  }
+
+  @Test
+  fun classicFullLudoHas52Track8SafeSquaresAndExact56Finish() {
+    assertEquals(52, ClassicLudoRules.OUTER_COORDS_52.size)
+    assertEquals(8, ClassicLudoRules.SAFE_GLOBAL_INDICES.size)
+    assertEquals(56, ClassicLudoRules.FINISH_PROGRESS)
+    assertFalse(ClassicLudoRules.canMoveToken(-1, 5))
+    assertTrue(ClassicLudoRules.canMoveToken(-1, 6))
+    assertEquals(0, ClassicLudoRules.nextProgress(-1, 6))
+    assertTrue(ClassicLudoRules.canMoveToken(53, 3))
+    assertFalse(ClassicLudoRules.canMoveToken(53, 4))
+    assertEquals(56, ClassicLudoRules.nextProgress(53, 3))
+    // Capture outside safe square: Green start=13, Blue start=39 -> Green prog 29 = global 42, Blue prog 3 = global 42
+    assertTrue(ClassicLudoRules.didCaptureOpponent(29, LudoColor.GREEN, 3, LudoColor.BLUE))
+    // Safe square cannot be captured: Blue start global 39 (Green prog 26)
+    assertFalse(ClassicLudoRules.didCaptureOpponent(26, LudoColor.GREEN, 0, LudoColor.BLUE))
+  }
+
+  @Test
+  fun hustleCityAndPenaltyTournamentsMatchRequiredStructure() {
+    assertEquals(9, NaijaCityWorld.buildings.size)
+    assertEquals(
+      listOf(
+        "Beginner",
+        "Street Hustler",
+        "Small Business Owner",
+        "Entrepreneur",
+        "Business Tycoon",
+        "Naija Millionaire",
+      ),
+      HustleContent.levelTitles,
+    )
+    assertEquals(5, PenaltyTournamentLevel.entries.size)
+    assertEquals("World Final", PenaltyTournamentLevel.WORLD_FINAL.displayName)
+    assertTrue(PenaltyTournamentLevel.WORLD_FINAL.keeperSmartSaveChance > PenaltyTournamentLevel.STREET.keeperSmartSaveChance)
   }
 }

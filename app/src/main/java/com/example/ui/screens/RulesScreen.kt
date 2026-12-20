@@ -100,7 +100,7 @@ fun RulesScreen(
 
           RuleSectionCard(title = "2. NAIJA HUSTLE LIFE") {
             Text(
-              text = "Start small as a Street Rookie. Tap HUSTLE to earn virtual coins and XP, handle surprise street choices, complete daily shifts, and buy your Shop, Dispatch Bike, Lagos Ride Car, and Lekki Duplex to level up faster!",
+              text = "Create your Naija character (man/woman, skin tone, hairstyle & outfit). Walk around the 2D city with the joystick, visit Balogun Market, Motor Park, Mama Put, your Shop, Fuel Station, Yaba Houses, Lekki Estate & Beach Side. Complete missions, eat for energy, buy & upgrade your shop, bike, Danfo, car & duplex, and climb from Beginner to Naija Millionaire!",
               style = MaterialTheme.typography.bodyMedium,
               color = SoftWhite,
             )
@@ -116,7 +116,7 @@ fun RulesScreen(
 
           RuleSectionCard(title = "4. PENALTY FOOTBALL") {
             Text(
-              text = "5 penalties per round versus the computer keeper. Tap any of the 6 goal corners (Top/Low Left, Center, Right) to shoot and beat the diving keeper for virtual coins and Daily Challenge bonuses!",
+              text = "Swipe up on the stadium pitch to aim and control power (or tap quick corners). Pick your jersey colour and play 5 penalties per round across 5 tournament levels: Street, Local League, Naija Cup, Africa Cup & World Final! Score 3/5 to unlock faster, smarter keepers!",
               style = MaterialTheme.typography.bodyMedium,
               color = SoftWhite,
             )
@@ -124,7 +124,7 @@ fun RulesScreen(
 
           RuleSectionCard(title = "5. NAIJA LUDO") {
             Text(
-              text = "Roll the dice to race 2 tokens around the board and into the center HOME before the computer! Roll 6 to bring a token out and earn an extra roll. Landing on an opponent token (outside golden Safe Star squares) captures it back to base!",
+              text = "Full classic 15×15 Ludo board with 4 tokens per player! Choose your colour, roll the animated dice (roll 6 to leave base & earn an extra turn), tap glowing tokens to move, land on golden Safe Star squares for protection, capture opponent tokens back to base, and roll the exact number to finish all 4 tokens home!",
               style = MaterialTheme.typography.bodyMedium,
               color = SoftWhite,
             )

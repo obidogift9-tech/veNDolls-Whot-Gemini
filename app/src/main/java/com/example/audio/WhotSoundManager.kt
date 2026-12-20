@@ -26,6 +26,9 @@ class WhotSoundManager(context: Context) : TextToSpeech.OnInitListener {
   private val whistlePcm: ShortArray by lazy { generateWhistlePcm() }
   private val crashThudPcm: ShortArray by lazy { generateCrashThudPcm() }
   private val diceRollPcm: ShortArray by lazy { generateDiceRollPcm() }
+  private val crowdRoarPcm: ShortArray by lazy { generateCrowdRoarPcm() }
+  private val postClangPcm: ShortArray by lazy { generatePostClangPcm() }
+  private val fanfarePcm: ShortArray by lazy { generateFanfarePcm() }
 
   init {
     runCatching {
@@ -86,6 +89,9 @@ class WhotSoundManager(context: Context) : TextToSpeech.OnInitListener {
   fun playGoalWhistle() = playPcm(whistlePcm, 190L)
   fun playCrashThud() = playPcm(crashThudPcm, 180L)
   fun playDiceRoll() = playPcm(diceRollPcm, 150L)
+  fun playCrowdRoar() = playPcm(crowdRoarPcm, 520L)
+  fun playPostClang() = playPcm(postClangPcm, 280L)
+  fun playFanfare() = playPcm(fanfarePcm, 320L)
 
   private fun playPcm(pcm: ShortArray, sleepMs: Long) {
     if (!soundEnabled) return
@@ -183,6 +189,54 @@ class WhotSoundManager(context: Context) : TextToSpeech.OnInitListener {
         else -> 0.0
       }
       (pulse * Short.MAX_VALUE * 0.30).toInt().toSafeShort()
+    }
+  }
+
+  private fun generateCrowdRoarPcm(): ShortArray {
+    val durationSamples = (SAMPLE_RATE * 0.50).toInt()
+    var last = 0.0
+    var seed = 1337
+    return ShortArray(durationSamples) { i ->
+      val t = i.toDouble() / SAMPLE_RATE
+      seed = seed * 1103515245 + 12345
+      val white = ((seed ushr 16) and 0x7FFF).toDouble() / 16384.0 - 1.0
+      // Smooth white noise into a warm stadium crowd roar + rising cheer envelope
+      last = last * 0.84 + white * 0.16
+      val envelope = if (t < 0.12) t / 0.12 else exp(-(t - 0.12) * 3.2)
+      val shimmer = 0.78 + 0.22 * sin(2.0 * PI * 9.0 * t)
+      (last * envelope * shimmer * Short.MAX_VALUE * 0.65).toInt().toSafeShort()
+    }
+  }
+
+  private fun generatePostClangPcm(): ShortArray {
+    val durationSamples = (SAMPLE_RATE * 0.26).toInt()
+    return ShortArray(durationSamples) { i ->
+      val t = i.toDouble() / SAMPLE_RATE
+      val env = exp(-t * 14.0)
+      val clang = sin(2.0 * PI * 980.0 * t) * 0.45 +
+        sin(2.0 * PI * 1475.0 * t) * 0.35 +
+        sin(2.0 * PI * 2120.0 * t) * 0.20
+      (clang * env * Short.MAX_VALUE * 0.36).toInt().toSafeShort()
+    }
+  }
+
+  private fun generateFanfarePcm(): ShortArray {
+    val durationSamples = (SAMPLE_RATE * 0.30).toInt()
+    return ShortArray(durationSamples) { i ->
+      val t = i.toDouble() / SAMPLE_RATE
+      val freq = when {
+        t < 0.09 -> 523.25
+        t < 0.18 -> 659.25
+        else -> 783.99
+      }
+      val localT = when {
+        t < 0.09 -> t
+        t < 0.18 -> t - 0.09
+        else -> t - 0.18
+      }
+      val env = exp(-localT * 12.0)
+      val tone = sin(2.0 * PI * freq * t) * 0.75 + sin(2.0 * PI * freq * 1.5 * t) * 0.25
+      (tone * env * Short.MAX_VALUE * 0.30).toInt().toSafeShort()
     }
   }
 

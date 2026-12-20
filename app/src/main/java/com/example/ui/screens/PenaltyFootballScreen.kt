@@ -1,12 +1,16 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,24 +25,30 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,23 +58,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ads.WhotAdManager
 import com.example.ads.findActivity
 import com.example.audio.WhotSoundManager
 import com.example.data.PlayerStatsRepository
 import com.example.model.HubStats
-import com.example.model.PenaltyZone
+import com.example.model.JerseyColor
+import com.example.model.KeeperLane
+import com.example.model.PenaltyTournamentLevel
+import com.example.model.ShotOutcome
 import com.example.ui.components.NaijaFeltBackdrop
 import com.example.ui.components.SoundToggleIconButton
 import com.example.ui.components.VendollsTopBar
@@ -80,6 +104,9 @@ import com.example.ui.theme.SuccessGreen
 import com.example.util.ShareScoreHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.random.Random
 
 private const val TOTAL_PENALTIES = 5
 
@@ -95,83 +122,154 @@ fun PenaltyFootballScreen(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
 
-  val kickResults = remember { mutableStateListOf<Boolean>() }
+  var currentLevel by remember {
+    mutableStateOf(PenaltyTournamentLevel.byLevelNumber(hubStats.penaltyBestLevel))
+  }
+  var selectedJersey by remember { mutableStateOf(JerseyColor.NAIJA_GREEN) }
+  val kickResults = remember { mutableStateListOf<ShotOutcome>() }
+
   var isKicking by remember { mutableStateOf(false) }
-  var keeperZone by remember { mutableStateOf(PenaltyZone.TOP_CENTER) }
-  var shotZone by remember { mutableStateOf<PenaltyZone?>(null) }
-  var bannerText by remember { mutableStateOf("Pick where to shoot! 5 penalties per round.") }
+  var isDragging by remember { mutableStateOf(false) }
   var isRoundDone by remember { mutableStateOf(false) }
+  var bannerText by remember { mutableStateOf("Swipe up on the ball toward the goal to shoot!") }
   var dailyBonusEarned by remember { mutableIntStateOf(0) }
+
+  var dragStart by remember { mutableStateOf(Offset.Zero) }
+  var dragCurrent by remember { mutableStateOf(Offset.Zero) }
+  var aimTargetX by remember { mutableFloatStateOf(0.5f) } // 0..1 across goal frame
+  var aimTargetY by remember { mutableFloatStateOf(0.35f) } // 0..1 from crossbar to ground
+  var shotPower by remember { mutableFloatStateOf(0f) }
+
+  var keeperTargetLane by remember { mutableStateOf(KeeperLane.CENTER) }
+  var strikerKickPhase by remember { mutableFloatStateOf(0f) }
+  var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
 
   val ballProgress = remember { Animatable(0f) }
   val keeperDiveProgress = remember { Animatable(0f) }
+  val netShake = remember { Animatable(0f) }
 
   LaunchedEffect(Unit) {
-    soundManager.speak("Penalty shootout! Five kicks. Choose your corner!")
+    soundManager.speak("Stadium ready! Swipe up to aim and shoot! ${currentLevel.displayName}!")
   }
 
-  fun resetRound() {
+  fun resetRound(level: PenaltyTournamentLevel = currentLevel) {
+    currentLevel = level
     kickResults.clear()
     isKicking = false
-    shotZone = null
-    keeperZone = PenaltyZone.TOP_CENTER
-    bannerText = "Pick where to shoot! 5 penalties per round."
+    isDragging = false
     isRoundDone = false
     dailyBonusEarned = 0
+    shotPower = 0f
+    strikerKickPhase = 0f
+    keeperTargetLane = KeeperLane.CENTER
+    bannerText = "${level.displayName}: ${level.unlockMessage}"
     scope.launch {
       ballProgress.snapTo(0f)
       keeperDiveProgress.snapTo(0f)
+      netShake.snapTo(0f)
     }
   }
 
-  fun shoot(target: PenaltyZone) {
+  fun executeShot(normX: Float, normY: Float, power: Float) {
     if (isKicking || isRoundDone || kickResults.size >= TOTAL_PENALTIES) return
     isKicking = true
-    shotZone = target
-    // Fair random keeper dive (~68% chance to score if aiming corners well)
-    val allZones = PenaltyZone.entries
-    val guessedKeeper = allZones.random()
-    keeperZone = guessedKeeper
-    val isGoal = target != guessedKeeper
+    isDragging = false
+    aimTargetX = normX.coerceIn(-0.08f, 1.08f)
+    aimTargetY = normY.coerceIn(0.0f, 0.92f)
+    shotPower = power.coerceIn(0.25f, 1f)
+
+    // Determine player target lane
+    val targetLane = when {
+      aimTargetX < 0.36f -> KeeperLane.LEFT
+      aimTargetX > 0.64f -> KeeperLane.RIGHT
+      else -> KeeperLane.CENTER
+    }
+
+    // Smarter keeper as tournament level climbs
+    val keeperGuessedRight = Random.nextFloat() < currentLevel.keeperSmartSaveChance
+    val keeperLane = if (keeperGuessedRight) {
+      targetLane
+    } else {
+      KeeperLane.entries.random()
+    }
+    keeperTargetLane = keeperLane
+
+    // Post check for shots right near the outer frame posts
+    val nearPost = abs(aimTargetX - 0.0f) < 0.06f || abs(aimTargetX - 1.0f) < 0.06f || aimTargetY < 0.06f
+    val outWide = aimTargetX < -0.02f || aimTargetX > 1.02f
+
+    val outcome = when {
+      outWide -> ShotOutcome.WIDE
+      nearPost && Random.nextFloat() < 0.58f -> ShotOutcome.POST
+      keeperLane == targetLane && (power < 0.88f || Random.nextFloat() < 0.72f) -> ShotOutcome.SAVED
+      else -> ShotOutcome.GOAL
+    }
 
     soundManager.playGoalWhistle()
     scope.launch {
+      strikerKickPhase = 1f
       ballProgress.snapTo(0f)
       keeperDiveProgress.snapTo(0f)
-      launch { ballProgress.animateTo(1f, tween(340)) }
-      launch { keeperDiveProgress.animateTo(1f, tween(320)) }
-      delay(390L)
+      val flightMs = (420 - (shotPower * 160)).toInt().coerceIn(220, 420)
+      launch { ballProgress.animateTo(1f, tween(flightMs, easing = FastOutSlowInEasing)) }
+      launch { keeperDiveProgress.animateTo(1f, tween(currentLevel.keeperDiveSpeedMs, easing = FastOutSlowInEasing)) }
+      delay((flightMs + 40).toLong())
 
-      kickResults.add(isGoal)
-      if (isGoal) {
-        bannerText = "GOAAAL! Proper baller! (${target.label})"
-        soundManager.playCoinChime()
-        soundManager.speak("Goal! Proper baller!")
-      } else {
-        bannerText = "SAVED! Keeper catch am! Try another corner."
-        soundManager.playCrashThud()
-        soundManager.speak("Saved! Keeper catch am!")
+      kickResults.add(outcome)
+      when (outcome) {
+        ShotOutcome.GOAL -> {
+          bannerText = "GOAAAL! Proper Naija thunderbolt!"
+          soundManager.playCrowdRoar()
+          soundManager.playCoinChime()
+          soundManager.speak("GOAL! Crowd go crazy! What a finish!")
+          launch {
+            netShake.snapTo(1f)
+            netShake.animateTo(0f, tween(450))
+          }
+        }
+        ShotOutcome.SAVED -> {
+          bannerText = "SAVED! Keeper don catch am!"
+          soundManager.playCrashThud()
+          soundManager.speak("Keeper don catch am! Try another corner!")
+        }
+        ShotOutcome.POST -> {
+          bannerText = "POST! Omo, woodwork shake!"
+          soundManager.playPostClang()
+          soundManager.speak("Post! Omo, so close!")
+        }
+        ShotOutcome.WIDE -> {
+          bannerText = "WIDE! Ball fly over crowd!"
+          soundManager.playCrashThud()
+          soundManager.speak("Ah! Shot go wide! Aim inside goal!")
+        }
       }
 
-      delay(580L)
+      delay(760L)
+      strikerKickPhase = 0f
       if (kickResults.size >= TOTAL_PENALTIES) {
-        val goals = kickResults.count { it }
-        val res = repository.recordPenaltyRoundFinish(goals)
+        val goals = kickResults.count { it == ShotOutcome.GOAL }
+        val res = repository.recordPenaltyRoundFinish(goals, currentLevel)
         dailyBonusEarned = res.bonusCoinsAwarded
         isRoundDone = true
-        soundManager.speak("Full time! You scored $goals out of 5 penalties!")
+        if (goals >= 3 && currentLevel.levelNumber < 5) {
+          soundManager.playFanfare()
+          soundManager.speak("Full time! $goals goals! You qualify for ${PenaltyTournamentLevel.byLevelNumber(currentLevel.levelNumber + 1).displayName}!")
+        } else {
+          soundManager.speak("Full time! You scored $goals out of 5 goals!")
+        }
       } else {
-        shotZone = null
         ballProgress.snapTo(0f)
         keeperDiveProgress.snapTo(0f)
-        keeperZone = PenaltyZone.TOP_CENTER
+        keeperTargetLane = KeeperLane.CENTER
+        shotPower = 0f
       }
       isKicking = false
     }
   }
 
-  val goalsScored = kickResults.count { it }
-  val coinsWon = goalsScored * 12 + if (goalsScored == 5) 25 else 0
+  val goalsScored = kickResults.count { it == ShotOutcome.GOAL }
+  val roundCoins = goalsScored * currentLevel.coinPerGoal + if (goalsScored == 5) currentLevel.perfectBonus else 0
+  val qualifiedNext = goalsScored >= 3 && currentLevel.levelNumber < 5
 
   Scaffold(
     containerColor = Color.Transparent,
@@ -182,6 +280,19 @@ fun PenaltyFootballScreen(
         onBackClick = onBackClick,
         actions = {
           SoundToggleIconButton(soundEnabled = soundEnabled, onToggle = onToggleSound)
+          IconButton(
+            onClick = {
+              ShareScoreHelper.shareScore(
+                context = context,
+                gameName = "Penalty Football",
+                scoreSummary = "${currentLevel.displayName}: Scored $goalsScored/5 (Best Level: ${PenaltyTournamentLevel.byLevelNumber(hubStats.penaltyBestLevel).displayName})",
+                totalCoins = hubStats.coins,
+              )
+            },
+            modifier = Modifier.testTag("penalty_share_button"),
+          ) {
+            Icon(Icons.Filled.Share, contentDescription = "Share My Score", tint = NaijaGold)
+          }
         },
       )
     },
@@ -191,220 +302,424 @@ fun PenaltyFootballScreen(
         modifier = Modifier
           .fillMaxSize()
           .padding(innerPadding)
-          .padding(horizontal = 14.dp, vertical = 10.dp),
+          .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Column(
           modifier = Modifier
             .fillMaxSize()
-            .widthIn(max = 600.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(12.dp),
+            .widthIn(max = 620.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          // 5-Kick Scoreboard
+          // Tournament Level Strip
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            PenaltyTournamentLevel.entries.forEach { lvl ->
+              val unlocked = lvl.levelNumber <= hubStats.penaltyBestLevel
+              val selected = currentLevel == lvl
+              Surface(
+                modifier = Modifier
+                  .height(48.dp)
+                  .clip(RoundedCornerShape(12.dp))
+                  .clickable(enabled = unlocked && !isKicking) { resetRound(lvl) },
+                color = when {
+                  selected -> NaijaGold
+                  unlocked -> RoyalPurple
+                  else -> RoyalPurpleDeep.copy(alpha = 0.65f)
+                },
+                border = BorderStroke(1.dp, if (selected) CrispWhite else NaijaGold.copy(alpha = 0.4f)),
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  if (!unlocked) {
+                    Icon(Icons.Filled.Lock, contentDescription = "Locked", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                  } else if (selected) {
+                    Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = RoyalPurpleDeep, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                  }
+                  Text(
+                    text = lvl.shortName,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    color = when {
+                      selected -> RoyalPurpleDeep
+                      unlocked -> CrispWhite
+                      else -> Color.White.copy(alpha = 0.5f)
+                    },
+                  )
+                }
+              }
+            }
+          }
+
+          // Scoreboard + 5 Kicks + Jersey Color Selector
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             color = RoyalPurple,
-            border = BorderStroke(1.2.dp, NaijaGold.copy(alpha = 0.5f)),
+            border = BorderStroke(1.2.dp, NaijaGold.copy(alpha = 0.55f)),
           ) {
-            Row(
+            Column(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Text(
-                text = "GOALS: $goalsScored / $TOTAL_PENALTIES",
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.Black,
-                color = NaijaGold,
-                fontSize = 15.sp,
-              )
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(TOTAL_PENALTIES) { idx ->
-                  val color = when {
-                    idx >= kickResults.size -> CrispWhite.copy(alpha = 0.25f)
-                    kickResults[idx] -> SuccessGreen
-                    else -> AlertRed
-                  }
-                  Box(
-                    modifier = Modifier
-                      .size(20.dp)
-                      .clip(CircleShape)
-                      .background(color)
-                      .border(1.5.dp, CrispWhite.copy(alpha = 0.7f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    if (idx < kickResults.size) {
-                      Text(
-                        text = if (kickResults[idx]) "G" else "X",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Black,
-                        color = RoyalPurpleDeep,
-                      )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "$goalsScored / $TOTAL_PENALTIES GOALS",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontWeight = FontWeight.Black,
+                  color = NaijaGold,
+                  fontSize = 14.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  repeat(TOTAL_PENALTIES) { idx ->
+                    val res = kickResults.getOrNull(idx)
+                    val dotColor = when (res) {
+                      ShotOutcome.GOAL -> SuccessGreen
+                      ShotOutcome.POST -> NaijaGold
+                      ShotOutcome.SAVED, ShotOutcome.WIDE -> AlertRed
+                      null -> CrispWhite.copy(alpha = 0.25f)
                     }
+                    Box(
+                      modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                        .border(1.dp, CrispWhite.copy(alpha = 0.7f), CircleShape),
+                    )
+                  }
+                }
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "JERSEY:",
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.Black,
+                  color = CrispWhite.copy(alpha = 0.8f),
+                )
+                Row(
+                  horizontalArrangement = Arrangement.spacedBy(2.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  JerseyColor.entries.forEach { jersey ->
+                    val chosen = selectedJersey == jersey
+                    Box(
+                      modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(jersey.primary)
+                        .border(
+                          width = if (chosen) 3.dp else 1.dp,
+                          color = if (chosen) NaijaGold else CrispWhite.copy(alpha = 0.6f),
+                          shape = CircleShape,
+                        )
+                        .clickable { selectedJersey = jersey },
+                    )
                   }
                 }
               }
             }
           }
 
-          // Banner
+          // Commentary Banner
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = EmeraldFeltDark,
-            border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.35f)),
+            shape = RoundedCornerShape(10.dp),
+            color = currentLevel.crowdBannerColor,
+            border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.55f)),
           ) {
             Text(
               text = bannerText,
               style = MaterialTheme.typography.bodyMedium,
-              fontWeight = FontWeight.Bold,
+              fontWeight = FontWeight.ExtraBold,
               color = CrispWhite,
               textAlign = TextAlign.Center,
               modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 10.dp, vertical = 7.dp)
                 .testTag("penalty_status_banner"),
             )
           }
 
-          // Interactive Stadium Goal Canvas
+          // Power Bar
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text("POWER", fontSize = 11.sp, fontWeight = FontWeight.Black, color = NaijaGold)
+            LinearProgressIndicator(
+              progress = { shotPower.coerceIn(0f, 1f) },
+              modifier = Modifier
+                .weight(1f)
+                .height(10.dp)
+                .clip(RoundedCornerShape(6.dp)),
+              color = when {
+                shotPower > 0.85f -> AlertRed
+                shotPower > 0.55f -> NaijaGold
+                else -> SuccessGreen
+              },
+              trackColor = RoyalPurpleDeep,
+            )
+            Text(
+              text = "${(shotPower * 100).toInt()}%",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              color = CrispWhite,
+            )
+          }
+
+          // BIG INTERACTIVE STADIUM (Swipe / Drag to Aim & Shoot!)
           Box(
             modifier = Modifier
               .fillMaxWidth()
               .weight(1f)
               .clip(RoundedCornerShape(20.dp))
-              .border(2.dp, NaijaGold.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+              .border(2.dp, NaijaGold.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+              .onSizeChanged { canvasSize = it }
+              .pointerInput(isKicking, isRoundDone) {
+                if (isKicking || isRoundDone) return@pointerInput
+                detectDragGestures(
+                  onDragStart = { start ->
+                    isDragging = true
+                    dragStart = start
+                    dragCurrent = start
+                    shotPower = 0.2f
+                  },
+                  onDrag = { change, dragAmount ->
+                    change.consume()
+                    dragCurrent += dragAmount
+                    val dist = hypot(dragCurrent.x - dragStart.x, dragCurrent.y - dragStart.y)
+                    shotPower = (dist / (canvasSize.height * 0.42f).coerceAtLeast(120f)).coerceIn(0.2f, 1f)
+                    val goalLeft = canvasSize.width * 0.08f
+                    val goalRight = canvasSize.width * 0.92f
+                    val goalTop = canvasSize.height * 0.26f
+                    val goalBottom = canvasSize.height * 0.58f
+                    // Project drag direction forward to goal line
+                    val dx = dragCurrent.x - dragStart.x
+                    val dy = (dragCurrent.y - dragStart.y).coerceAtMost(-30f)
+                    val spotX = canvasSize.width * 0.5f
+                    val projectedX = spotX + dx * 1.45f
+                    val projectedY = goalBottom + dy * 0.85f
+                    aimTargetX = ((projectedX - goalLeft) / (goalRight - goalLeft).coerceAtLeast(1f)).coerceIn(-0.08f, 1.08f)
+                    aimTargetY = ((projectedY - goalTop) / (goalBottom - goalTop).coerceAtLeast(1f)).coerceIn(0.0f, 0.92f)
+                  },
+                  onDragCancel = {
+                    isDragging = false
+                    shotPower = 0f
+                  },
+                  onDragEnd = {
+                    val swipeUp = dragStart.y - dragCurrent.y
+                    if (swipeUp > 36f) {
+                      executeShot(aimTargetX, aimTargetY, shotPower.coerceAtLeast(0.45f))
+                    } else {
+                      isDragging = false
+                      shotPower = 0f
+                      bannerText = "Swipe UP harder toward the goal to shoot!"
+                    }
+                  },
+                )
+              }
               .testTag("penalty_pitch"),
           ) {
+            // Real Photorealistic Night Stadium Crowd Backdrop
+            Image(
+              painter = painterResource(id = R.drawable.img_penalty_stadium_bg_1797757845240),
+              contentDescription = "Packed football stadium crowd",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .align(Alignment.TopCenter),
+            )
+
             Canvas(modifier = Modifier.fillMaxSize()) {
               val w = size.width
               val h = size.height
+              val horizonY = h * 0.44f
 
-              // Sky / stadium glow top
+              // Pitch grass gradient fading smoothly into stadium backdrop
               drawRect(
                 brush = Brush.verticalGradient(
-                  colors = listOf(Color(0xFF0A1F38), Color(0xFF14532D), Color(0xFF15803D)),
+                  colors = listOf(
+                    Color.Transparent,
+                    Color(0xFF14532D).copy(alpha = 0.82f),
+                    Color(0xFF15803D),
+                    Color(0xFF166534),
+                  ),
+                  startY = horizonY * 0.65f,
+                  endY = h,
                 ),
-                size = size,
               )
-              // Alternating pitch stripes
-              val stripeTop = h * 0.56f
-              for (i in 0..5) {
+              // Alternating mowed turf stripes
+              for (i in 0..6) {
                 if (i % 2 == 0) {
                   drawRect(
-                    color = Color.White.copy(alpha = 0.05f),
-                    topLeft = Offset(0f, stripeTop + i * (h * 0.08f)),
-                    size = Size(w, h * 0.08f),
+                    color = Color.White.copy(alpha = 0.06f),
+                    topLeft = Offset(0f, horizonY + i * (h * 0.09f)),
+                    size = Size(w, h * 0.09f),
                   )
                 }
               }
 
-              // Goal net dimensions
-              val goalLeft = w * 0.08f
-              val goalRight = w * 0.92f
-              val goalTop = h * 0.14f
-              val goalBottom = h * 0.56f
+              // Penalty box white markings
+              drawRect(
+                color = CrispWhite.copy(alpha = 0.65f),
+                topLeft = Offset(w * 0.03f, h * 0.56f),
+                size = Size(w * 0.94f, h * 0.36f),
+                style = Stroke(width = 3.5f),
+              )
+              drawRect(
+                color = CrispWhite.copy(alpha = 0.65f),
+                topLeft = Offset(w * 0.22f, h * 0.56f),
+                size = Size(w * 0.56f, h * 0.14f),
+                style = Stroke(width = 3f),
+              )
+
+              // Goal frame with slight shake on goal!
+              val shakeOff = kotlin.math.sin(netShake.value * 40f) * netShake.value * 9f
+              val goalLeft = w * 0.08f + shakeOff
+              val goalRight = w * 0.92f + shakeOff
+              val goalTop = h * 0.26f
+              val goalBottom = h * 0.57f
               val goalW = goalRight - goalLeft
               val goalH = goalBottom - goalTop
 
-              drawRect(
-                color = Color.White.copy(alpha = 0.09f),
-                topLeft = Offset(goalLeft, goalTop),
-                size = Size(goalW, goalH),
-              )
-              // Net mesh
-              val cols = 12
-              for (c in 1 until cols) {
-                val x = goalLeft + goalW * c / cols
-                drawLine(Color.White.copy(alpha = 0.28f), Offset(x, goalTop), Offset(x, goalBottom), 1.5f)
+              drawRect(Color.Black.copy(alpha = 0.24f), Offset(goalLeft, goalTop), Size(goalW, goalH))
+              // Crisp Net Mesh
+              for (c in 1..14) {
+                val x = goalLeft + goalW * c / 15f
+                drawLine(Color.White.copy(alpha = 0.35f), Offset(x, goalTop), Offset(x, goalBottom), 1.4f)
               }
-              val rows = 6
-              for (r in 1 until rows) {
-                val y = goalTop + goalH * r / rows
-                drawLine(Color.White.copy(alpha = 0.28f), Offset(goalLeft, y), Offset(goalRight, y), 1.5f)
+              for (r in 1..7) {
+                val y = goalTop + goalH * r / 8f
+                drawLine(Color.White.copy(alpha = 0.35f), Offset(goalLeft, y), Offset(goalRight, y), 1.4f)
               }
+              // White goalposts & crossbar
+              drawLine(CrispWhite, Offset(goalLeft, goalBottom), Offset(goalLeft, goalTop), 11f, StrokeCap.Round)
+              drawLine(CrispWhite, Offset(goalRight, goalBottom), Offset(goalRight, goalTop), 11f, StrokeCap.Round)
+              drawLine(CrispWhite, Offset(goalLeft, goalTop), Offset(goalRight, goalTop), 11f, StrokeCap.Round)
 
-              // Goalposts
-              drawRect(
-                color = CrispWhite,
-                topLeft = Offset(goalLeft, goalTop),
-                size = Size(goalW, goalH),
-                style = Stroke(width = 10f),
-              )
-
-              fun zonePoint(z: PenaltyZone): Offset {
-                val x = goalLeft + goalW * (z.col + 0.5f) / 3f
-                val y = goalTop + goalH * (z.row + 0.5f) / 2f
-                return Offset(x, y)
+              // Keeper Character
+              val idleKeeperX = w * 0.5f
+              val targetKeeperX = when (keeperTargetLane) {
+                KeeperLane.LEFT -> goalLeft + goalW * 0.18f
+                KeeperLane.CENTER -> w * 0.5f
+                KeeperLane.RIGHT -> goalRight - goalW * 0.18f
               }
-
-              // Animated Keeper
-              val idlePos = Offset(w / 2f, goalBottom - goalH * 0.26f)
-              val targetKeeper = zonePoint(keeperZone)
               val kp = keeperDiveProgress.value
-              val keeperCenter = Offset(
-                idlePos.x + (targetKeeper.x - idlePos.x) * kp,
-                idlePos.y + (targetKeeper.y - idlePos.y) * kp,
-              )
-              // Keeper jersey + gloves
-              drawCircle(color = Color(0xFF2563EB), radius = 26f, center = keeperCenter)
-              drawCircle(color = Color(0xFFFDE68A), radius = 14f, center = Offset(keeperCenter.x, keeperCenter.y - 24f))
-              drawCircle(color = NaijaGold, radius = 10f, center = Offset(keeperCenter.x - 32f, keeperCenter.y - 4f))
-              drawCircle(color = NaijaGold, radius = 10f, center = Offset(keeperCenter.x + 32f, keeperCenter.y - 4f))
+              val keeperX = idleKeeperX + (targetKeeperX - idleKeeperX) * kp
+              val keeperY = goalBottom - goalH * 0.26f - (kp * 14f)
+              val keeperLean = when (keeperTargetLane) {
+                KeeperLane.LEFT -> -kp * 28f
+                KeeperLane.CENTER -> 0f
+                KeeperLane.RIGHT -> kp * 28f
+              }
+              drawKeeperCharacter(Offset(keeperX, keeperY), keeperLean)
 
               // Penalty spot
-              val spot = Offset(w / 2f, h * 0.85f)
-              drawCircle(color = CrispWhite, radius = 6f, center = spot)
+              val spot = Offset(w * 0.5f, h * 0.78f)
+              drawCircle(CrispWhite, 6f, spot)
 
-              // Animated Soccer Ball
-              val targetBall = shotZone?.let { zonePoint(it) } ?: spot
+              // Aiming dashed line & target crosshair while dragging
+              if (isDragging && !isKicking) {
+                val aimPt = Offset(
+                  goalLeft + goalW * aimTargetX.coerceIn(0f, 1f),
+                  goalTop + goalH * aimTargetY.coerceIn(0f, 1f),
+                )
+                drawLine(
+                  color = NaijaGold,
+                  start = spot,
+                  end = aimPt,
+                  strokeWidth = 5f,
+                  pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 12f)),
+                )
+                drawCircle(NaijaGold.copy(alpha = 0.28f), 26f, aimPt)
+                drawCircle(NaijaGold, 18f, aimPt, style = Stroke(width = 3.5f))
+                drawCircle(CrispWhite, 5f, aimPt)
+              }
+
+              // Animated Soccer Ball flying with perspective & arc
               val bp = ballProgress.value
-              val ballPos = Offset(
-                spot.x + (targetBall.x - spot.x) * bp,
-                spot.y + (targetBall.y - spot.y) * bp,
+              val ballEndX = goalLeft + goalW * aimTargetX
+              val ballEndY = goalTop + goalH * aimTargetY
+              val ballArcLift = kotlin.math.sin(bp * Math.PI).toFloat() * 48f * shotPower
+              val bx = spot.x + (ballEndX - spot.x) * bp
+              val by = spot.y + (ballEndY - spot.y) * bp - ballArcLift
+              val ballR = 23f - (bp * 10f)
+              drawCircle(Color.Black.copy(alpha = 0.28f), ballR, Offset(bx + 3f, by + 6f + ballArcLift * 0.35f))
+              drawCircle(CrispWhite, ballR, Offset(bx, by))
+              drawCircle(Color(0xFF111827), ballR * 0.42f, Offset(bx, by))
+
+              // Player Striker Character behind ball (in selectable Naija jersey!)
+              drawStrikerCharacter(
+                footAnchor = Offset(w * 0.44f + strikerKickPhase * 12f, h * 0.89f - strikerKickPhase * 10f),
+                jersey = selectedJersey,
+                kickPhase = strikerKickPhase,
               )
-              val ballRadius = 24f - (bp * 10f)
-              drawCircle(color = Color.Black.copy(alpha = 0.28f), radius = ballRadius + 2f, center = Offset(ballPos.x + 4f, ballPos.y + 6f))
-              drawCircle(color = CrispWhite, radius = ballRadius, center = ballPos)
-              drawCircle(color = Color.Black, radius = ballRadius * 0.42f, center = ballPos)
+            }
+
+            if (!isDragging && !isKicking && !isRoundDone) {
+              Surface(
+                modifier = Modifier
+                  .align(Alignment.BottomCenter)
+                  .padding(bottom = 10.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = Color.Black.copy(alpha = 0.65f),
+              ) {
+                Text(
+                  text = "↑ Swipe UP anywhere to aim & shoot",
+                  color = NaijaGold,
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Black,
+                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+              }
             }
           }
 
-          // 6 Target Zone Shoot Buttons
-          Text(
-            text = "TAP YOUR SHOT CORNER",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.ExtraBold,
-            color = NaijaGold,
-          )
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              listOf(PenaltyZone.TOP_LEFT, PenaltyZone.TOP_CENTER, PenaltyZone.TOP_RIGHT).forEach { zone ->
-                ShootZoneButton(
-                  zone = zone,
-                  enabled = !isKicking && !isRoundDone,
-                  modifier = Modifier.weight(1f),
-                  onClick = { shoot(zone) },
-                )
-              }
-            }
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              listOf(PenaltyZone.BOTTOM_LEFT, PenaltyZone.BOTTOM_CENTER, PenaltyZone.BOTTOM_RIGHT).forEach { zone ->
-                ShootZoneButton(
-                  zone = zone,
-                  enabled = !isKicking && !isRoundDone,
-                  modifier = Modifier.weight(1f),
-                  onClick = { shoot(zone) },
-                )
+          // Quick corner shot tap buttons as accessible fallback
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            listOf(
+              "Left" to (0.16f to 0.30f),
+              "Center" to (0.50f to 0.28f),
+              "Right" to (0.84f to 0.30f),
+            ).forEach { (label, target) ->
+              Button(
+                onClick = { executeShot(target.first, target.second, 0.78f) },
+                enabled = !isKicking && !isRoundDone,
+                modifier = Modifier
+                  .weight(1f)
+                  .height(48.dp)
+                  .testTag("penalty_quick_${label.lowercase()}"),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = NaijaGold,
+                  contentColor = RoyalPurpleDeep,
+                ),
+              ) {
+                Text("Shoot $label", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
               }
             }
           }
@@ -419,7 +734,7 @@ fun PenaltyFootballScreen(
       containerColor = RoyalPurple,
       title = {
         Text(
-          text = "FULL TIME! $goalsScored / $TOTAL_PENALTIES",
+          text = if (qualifiedNext) "QUALIFIED! $goalsScored / 5" else "FULL TIME! $goalsScored / 5",
           style = MaterialTheme.typography.headlineSmall,
           fontWeight = FontWeight.Black,
           color = NaijaGold,
@@ -428,24 +743,29 @@ fun PenaltyFootballScreen(
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
-            text = "Goals Scored: $goalsScored / 5 (Best: ${maxOf(goalsScored, hubStats.penaltyBestGoals)}/5)\nVirtual Coins Earned: +${coinsWon + dailyBonusEarned}",
+            text = "Tournament: ${currentLevel.displayName}\nGoals Scored: $goalsScored / 5\nVirtual Coins Earned: +${roundCoins + dailyBonusEarned}",
             style = MaterialTheme.typography.bodyLarge,
             color = CrispWhite,
           )
-          if (dailyBonusEarned > 0) {
+          if (qualifiedNext) {
+            val next = PenaltyTournamentLevel.byLevelNumber(currentLevel.levelNumber + 1)
             Text(
-              text = "Daily Challenge Bonus: +$dailyBonusEarned coins!",
-              style = MaterialTheme.typography.bodySmall,
-              color = NaijaGoldSoft,
+              text = "Unlocked ${next.displayName}! Faster keeper ahead!",
+              color = SuccessGreen,
+              fontWeight = FontWeight.Bold,
+              fontSize = 13.sp,
             )
+          }
+          if (dailyBonusEarned > 0) {
+            Text("Daily Challenge Bonus: +$dailyBonusEarned coins!", color = NaijaGoldSoft, fontSize = 12.sp)
           }
           OutlinedButton(
             onClick = {
               ShareScoreHelper.shareScore(
                 context = context,
                 gameName = "Penalty Football",
-                scoreSummary = "Scored $goalsScored / 5 penalties against the keeper!",
-                totalCoins = hubStats.coins + coinsWon + dailyBonusEarned,
+                scoreSummary = "Scored $goalsScored/5 in ${currentLevel.displayName}!",
+                totalCoins = hubStats.coins + roundCoins + dailyBonusEarned,
               )
             },
             modifier = Modifier.fillMaxWidth(),
@@ -462,12 +782,11 @@ fun PenaltyFootballScreen(
           onClick = {
             WhotAdManager.showInterstitialAfterGameOver(
               activity = context.findActivity(),
-              onComplete = { resetRound() },
+              onComplete = { resetRound(currentLevel) },
             )
           },
-          modifier = Modifier.testTag("penalty_play_again_button"),
         ) {
-          Text("Play Again", color = CrispWhite)
+          Text("Retry Level", color = CrispWhite)
         }
       },
       confirmButton = {
@@ -475,55 +794,63 @@ fun PenaltyFootballScreen(
           onClick = {
             WhotAdManager.showInterstitialAfterGameOver(
               activity = context.findActivity(),
-              onComplete = { onBackClick() },
+              onComplete = {
+                if (qualifiedNext) {
+                  resetRound(PenaltyTournamentLevel.byLevelNumber(currentLevel.levelNumber + 1))
+                } else {
+                  onBackClick()
+                }
+              },
             )
           },
           colors = ButtonDefaults.buttonColors(containerColor = NaijaGold, contentColor = RoyalPurpleDeep),
         ) {
-          Text("Back Home", fontWeight = FontWeight.Bold)
+          Text(if (qualifiedNext) "Next Level" else "Back Home", fontWeight = FontWeight.Bold)
         }
       },
     )
   }
 }
 
-@Composable
-private fun ShootZoneButton(
-  zone: PenaltyZone,
-  enabled: Boolean,
-  modifier: Modifier = Modifier,
-  onClick: () -> Unit,
+private fun DrawScope.drawKeeperCharacter(center: Offset, leanPx: Float) {
+  // Torso (blue keeper jersey)
+  drawRoundRect(
+    color = Color(0xFF2563EB),
+    topLeft = Offset(center.x - 18f + leanPx * 0.3f, center.y - 20f),
+    size = Size(36f, 42f),
+    cornerRadius = CornerRadius(10f, 10f),
+  )
+  // Shorts
+  drawRect(Color(0xFF1E293B), Offset(center.x - 15f, center.y + 18f), Size(30f, 18f))
+  // Head
+  drawCircle(Color(0xFF6B3E26), 13f, Offset(center.x + leanPx * 0.4f, center.y - 31f))
+  // Stretched arms + bright gold gloves
+  drawLine(Color(0xFF2563EB), Offset(center.x - 14f, center.y - 10f), Offset(center.x - 42f + leanPx, center.y - 20f), 9f, StrokeCap.Round)
+  drawLine(Color(0xFF2563EB), Offset(center.x + 14f, center.y - 10f), Offset(center.x + 42f + leanPx, center.y - 20f), 9f, StrokeCap.Round)
+  drawCircle(NaijaGold, 9f, Offset(center.x - 44f + leanPx, center.y - 20f))
+  drawCircle(NaijaGold, 9f, Offset(center.x + 44f + leanPx, center.y - 20f))
+}
+
+private fun DrawScope.drawStrikerCharacter(
+  footAnchor: Offset,
+  jersey: JerseyColor,
+  kickPhase: Float,
 ) {
-  Surface(
-    modifier = modifier
-      .height(50.dp)
-      .clip(RoundedCornerShape(12.dp))
-      .clickable(enabled = enabled, onClick = onClick)
-      .testTag("shoot_${zone.name.lowercase()}"),
-    shape = RoundedCornerShape(12.dp),
-    color = if (enabled) NaijaGold else NaijaGold.copy(alpha = 0.35f),
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxSize()
-        .padding(horizontal = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.Center,
-    ) {
-      Icon(
-        imageVector = Icons.Filled.SportsSoccer,
-        contentDescription = zone.label,
-        tint = RoyalPurpleDeep,
-        modifier = Modifier.size(16.dp),
-      )
-      Spacer(modifier = Modifier.width(4.dp))
-      Text(
-        text = zone.label,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.ExtraBold,
-        color = RoyalPurpleDeep,
-        maxLines = 1,
-      )
-    }
-  }
+  val cx = footAnchor.x
+  val cy = footAnchor.y
+  // Legs (animated right leg kick swing)
+  drawLine(Color(0xFF6B3E26), Offset(cx - 10f, cy - 16f), Offset(cx - 14f, cy + 16f), 11f, StrokeCap.Round)
+  drawLine(Color(0xFF6B3E26), Offset(cx + 10f, cy - 16f), Offset(cx + 14f + kickPhase * 18f, cy + 14f - kickPhase * 22f), 11f, StrokeCap.Round)
+  // Shorts
+  drawRoundRect(jersey.secondary, Offset(cx - 22f, cy - 30f), Size(44f, 22f), CornerRadius(6f, 6f))
+  // Jersey body (seen from behind aiming at goal!)
+  drawRoundRect(jersey.primary, Offset(cx - 24f, cy - 72f), Size(48f, 46f), CornerRadius(12f, 12f))
+  drawRoundRect(jersey.secondary.copy(alpha = 0.35f), Offset(cx - 24f, cy - 72f), Size(48f, 46f), CornerRadius(12f, 12f), style = Stroke(width = 2.5f))
+  // White collar stripe
+  drawLine(jersey.secondary, Offset(cx - 18f, cy - 66f), Offset(cx + 18f, cy - 66f), 4f)
+  // Head (dark hair back view)
+  drawCircle(Color(0xFF1E1B18), 16f, Offset(cx, cy - 88f))
+  // Arms out for balance
+  drawLine(jersey.primary, Offset(cx - 22f, cy - 62f), Offset(cx - 42f, cy - 42f), 10f, StrokeCap.Round)
+  drawLine(jersey.primary, Offset(cx + 22f, cy - 62f), Offset(cx + 42f, cy - 44f - kickPhase * 14f), 10f, StrokeCap.Round)
 }

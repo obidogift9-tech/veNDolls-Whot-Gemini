@@ -1,16 +1,17 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -38,9 +40,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,11 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -65,37 +65,25 @@ import com.example.ads.WhotAdManager
 import com.example.ads.findActivity
 import com.example.audio.WhotSoundManager
 import com.example.data.PlayerStatsRepository
+import com.example.model.ClassicLudoRules
 import com.example.model.HubStats
-import com.example.model.LudoRules
+import com.example.model.LudoColor
 import com.example.ui.components.NaijaFeltBackdrop
 import com.example.ui.components.SoundToggleIconButton
 import com.example.ui.components.VendollsTopBar
-import com.example.ui.theme.CardIvory
+import com.example.ui.screens.ludo.AnimatedDiceFace
+import com.example.ui.screens.ludo.ClassicLudoBoard
 import com.example.ui.theme.CrispWhite
 import com.example.ui.theme.EmeraldFeltDark
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MutedWhite
 import com.example.ui.theme.NaijaGold
 import com.example.ui.theme.NaijaGoldSoft
 import com.example.ui.theme.RoyalPurple
 import com.example.ui.theme.RoyalPurpleDeep
-import com.example.ui.theme.SuccessGreen
 import com.example.util.ShareScoreHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
-
-// Outer 28-cell ring on an 8x8 grid for crisp, readable mobile Ludo board
-private val LUDO_OUTER_COORDS: List<Pair<Int, Int>> = listOf(
-  // Player starts at (0,0) and travels clockwise around perimeter 28 cells:
-  0 to 0, 1 to 0, 2 to 0, 3 to 0, 4 to 0, 5 to 0, 6 to 0, // 0..6
-  7 to 0, 7 to 1, 7 to 2, 7 to 3, 7 to 4, 7 to 5, 7 to 6, // 7..13
-  7 to 7, 6 to 7, 5 to 7, 4 to 7, 3 to 7, 2 to 7, 1 to 7, // 14..20 (Computer starts at 14!)
-  0 to 7, 0 to 6, 0 to 5, 0 to 4, 0 to 3, 0 to 2, 0 to 1, // 21..27
-)
-
-private val PLAYER_HOME_STRETCH = listOf(1 to 1, 2 to 2, 3 to 3) // 28, 29, 30 -> 31 = center (4,4)
-private val COMPUTER_HOME_STRETCH = listOf(6 to 6, 5 to 5, 4 to 5)
 
 @Composable
 fun NaijaLudoScreen(
@@ -109,27 +97,60 @@ fun NaijaLudoScreen(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
 
-  // 2 fast, exciting tokens per player
-  val playerTokens = remember { mutableStateListOf(-1, -1) }
-  val computerTokens = remember { mutableStateListOf(-1, -1) }
+  var playerColor by remember(hubStats.ludoColorName) {
+    mutableStateOf(LudoColor.fromNameOrDefault(hubStats.ludoColorName))
+  }
+  val computerColor = playerColor.oppositeColor()
+
+  // Full 4 tokens each!
+  val playerTokens = remember { mutableStateListOf(-1, -1, -1, -1) }
+  val computerTokens = remember { mutableStateListOf(-1, -1, -1, -1) }
 
   var isPlayerTurn by remember { mutableStateOf(true) }
   var diceValue by remember { mutableIntStateOf(6) }
   var awaitingMove by remember { mutableStateOf(false) }
   var isRolling by remember { mutableStateOf(false) }
   var winnerIsPlayer by remember { mutableStateOf<Boolean?>(null) }
-  var statusLine by remember { mutableStateOf("Roll the dice! Roll 6 to enter the board.") }
+  var statusLine by remember { mutableStateOf("Pick your colour & roll 6 to enter the board!") }
   var dailyBonusEarned by remember { mutableIntStateOf(0) }
+  var pulsePhase by remember { mutableFloatStateOf(0f) }
+
+  val diceSpin = remember { Animatable(0f) }
+  val diceScale = remember { Animatable(1f) }
+
+  val matchStarted = playerTokens.any { it != -1 } || computerTokens.any { it != -1 }
 
   LaunchedEffect(Unit) {
-    soundManager.speak("Naija Ludo! Roll six to bring your token out!")
+    soundManager.speak("Naija Ludo! Full board, four tokens! Roll six to come out!")
+  }
+
+  // Smooth glowing pulse for movable tokens
+  LaunchedEffect(awaitingMove) {
+    while (awaitingMove) {
+      delay(32L)
+      pulsePhase += 0.2f
+    }
+  }
+
+  suspend fun animateDiceRoll(finalRoll: Int) {
+    soundManager.playDiceRoll()
+    launchRollFrames@ for (frame in 1..6) {
+      diceValue = Random.nextInt(1, 7)
+      diceSpin.snapTo(frame * 45f)
+      diceScale.snapTo(if (frame % 2 == 0) 1.15f else 0.92f)
+      delay(48L)
+    }
+    diceValue = finalRoll
+    diceSpin.animateTo(360f, tween(120))
+    diceSpin.snapTo(0f)
+    diceScale.animateTo(1f, tween(100))
   }
 
   fun resetMatch() {
-    playerTokens[0] = -1
-    playerTokens[1] = -1
-    computerTokens[0] = -1
-    computerTokens[1] = -1
+    for (i in 0..3) {
+      playerTokens[i] = -1
+      computerTokens[i] = -1
+    }
     isPlayerTurn = true
     diceValue = 6
     awaitingMove = false
@@ -143,7 +164,13 @@ fun NaijaLudoScreen(
     winnerIsPlayer = playerWon
     awaitingMove = false
     isRolling = false
-    soundManager.speak(if (playerWon) "Winner! You bring all tokens home!" else "Computer wins this Ludo match!")
+    if (playerWon) {
+      soundManager.playFanfare()
+      soundManager.speak("Winner! All four tokens don reach house!")
+    } else {
+      soundManager.playCrashThud()
+      soundManager.speak("Computer wins this Ludo match! Try again!")
+    }
     scope.launch {
       val res = repository.recordLudoFinish(playerWon)
       dailyBonusEarned = res.bonusCoinsAwarded
@@ -153,59 +180,70 @@ fun NaijaLudoScreen(
   fun runComputerTurn() {
     if (winnerIsPlayer != null) return
     scope.launch {
-      delay(650L)
-      soundManager.playDiceRoll()
+      delay(580L)
       val rolled = Random.nextInt(1, 7)
-      diceValue = rolled
-      val movable = computerTokens.indices.filter { LudoRules.canMoveToken(computerTokens[it], rolled) }
+      animateDiceRoll(rolled)
+      if (rolled == 6) {
+        soundManager.speak("Six don come for computer!")
+      }
+      val movable = computerTokens.indices.filter { ClassicLudoRules.canMoveToken(computerTokens[it], rolled) }
       if (movable.isEmpty()) {
         statusLine = "Computer rolled $rolled — no move. Your turn!"
         isPlayerTurn = true
         return@launch
       }
 
-      // Prefer capturing player, else advancing furthest token
+      // Smart AI priority: capture player > finish home > exit base > stay safe > furthest progress
       val chosenIdx = movable.maxByOrNull { idx ->
-        val next = LudoRules.nextProgress(computerTokens[idx], rolled)
+        val next = ClassicLudoRules.nextProgress(computerTokens[idx], rolled)
         val captures = playerTokens.any { p ->
-          LudoRules.didCaptureOpponent(next, LudoRules.COMPUTER_START_OFFSET, p, LudoRules.PLAYER_START_OFFSET)
+          ClassicLudoRules.didCaptureOpponent(next, computerColor, p, playerColor)
         }
+        val entersSafe = ClassicLudoRules.isSafeProgress(next, computerColor)
         when {
-          captures -> 1000
-          next == LudoRules.FINISH_PROGRESS -> 900
-          computerTokens[idx] == -1 -> 500
+          captures -> 1500
+          next == ClassicLudoRules.FINISH_PROGRESS -> 1200
+          computerTokens[idx] == -1 -> 900
+          next >= ClassicLudoRules.OUTER_STEPS_BEFORE_HOME -> 700 + next
+          entersSafe -> 500 + next
           else -> next
         }
       } ?: movable.first()
 
-      val nextProg = LudoRules.nextProgress(computerTokens[chosenIdx], rolled)
+      val nextProg = ClassicLudoRules.nextProgress(computerTokens[chosenIdx], rolled)
       computerTokens[chosenIdx] = nextProg
+      soundManager.playCardDrop()
 
       var captured = false
       for (pIdx in playerTokens.indices) {
-        if (LudoRules.didCaptureOpponent(nextProg, LudoRules.COMPUTER_START_OFFSET, playerTokens[pIdx], LudoRules.PLAYER_START_OFFSET)) {
+        if (ClassicLudoRules.didCaptureOpponent(nextProg, computerColor, playerTokens[pIdx], playerColor)) {
           playerTokens[pIdx] = -1
           captured = true
         }
       }
 
-      if (computerTokens.all { it >= LudoRules.FINISH_PROGRESS }) {
+      if (computerTokens.all { it >= ClassicLudoRules.FINISH_PROGRESS }) {
         finishMatch(playerWon = false)
         return@launch
       }
 
-      if (captured) {
-        soundManager.playCrashThud()
-        soundManager.speak("Oh no! Computer cut your token!")
-        statusLine = "Computer rolled $rolled & captured your token!"
-      } else if (nextProg == LudoRules.FINISH_PROGRESS) {
-        statusLine = "Computer rolled $rolled & reached HOME!"
-      } else {
-        statusLine = "Computer rolled $rolled and moved token ${chosenIdx + 1}."
+      when {
+        captured -> {
+          soundManager.playCrashThud()
+          soundManager.speak("Oh no! Computer capture am back to base!")
+          statusLine = "Computer rolled $rolled & captured your token!"
+        }
+        nextProg == ClassicLudoRules.FINISH_PROGRESS -> {
+          soundManager.speak("Computer reach house!")
+          statusLine = "Computer rolled $rolled & reached HOME!"
+        }
+        else -> {
+          statusLine = "Computer rolled $rolled and moved token ${chosenIdx + 1}."
+        }
       }
 
       if (rolled == 6) {
-        statusLine += " Computer rolls again..."
+        statusLine += " Computer gets extra roll!"
         runComputerTurn()
       } else {
         isPlayerTurn = true
@@ -216,40 +254,44 @@ fun NaijaLudoScreen(
   fun movePlayerToken(tokenIdx: Int) {
     if (!isPlayerTurn || !awaitingMove || winnerIsPlayer != null) return
     val current = playerTokens[tokenIdx]
-    if (!LudoRules.canMoveToken(current, diceValue)) return
+    if (!ClassicLudoRules.canMoveToken(current, diceValue)) return
 
-    val nextProg = LudoRules.nextProgress(current, diceValue)
+    val nextProg = ClassicLudoRules.nextProgress(current, diceValue)
     playerTokens[tokenIdx] = nextProg
     awaitingMove = false
     soundManager.playCardDrop()
 
     var captured = false
     for (cIdx in computerTokens.indices) {
-      if (LudoRules.didCaptureOpponent(nextProg, LudoRules.PLAYER_START_OFFSET, computerTokens[cIdx], LudoRules.COMPUTER_START_OFFSET)) {
+      if (ClassicLudoRules.didCaptureOpponent(nextProg, playerColor, computerTokens[cIdx], computerColor)) {
         computerTokens[cIdx] = -1
         captured = true
       }
     }
 
-    if (playerTokens.all { it >= LudoRules.FINISH_PROGRESS }) {
+    if (playerTokens.all { it >= ClassicLudoRules.FINISH_PROGRESS }) {
       finishMatch(playerWon = true)
       return
     }
 
-    if (captured) {
-      soundManager.playCoinChime()
-      soundManager.speak("Cut am! Back to base!")
-      statusLine = "Gbam! You captured Computer's token!"
-    } else if (nextProg == LudoRules.FINISH_PROGRESS) {
-      soundManager.playCoinChime()
-      soundManager.speak("Home! Sharp move!")
-      statusLine = "Token ${tokenIdx + 1} reached HOME!"
-    } else {
-      statusLine = "Moved Token ${tokenIdx + 1} with dice $diceValue."
+    when {
+      captured -> {
+        soundManager.playCoinChime()
+        soundManager.speak("Capture am! Back to base!")
+        statusLine = "Gbam! Capture am! Computer token sent back to base!"
+      }
+      nextProg == ClassicLudoRules.FINISH_PROGRESS -> {
+        soundManager.playFanfare()
+        soundManager.speak("I don reach house!")
+        statusLine = "Token ${tokenIdx + 1} don reach HOUSE!"
+      }
+      else -> {
+        statusLine = "Moved Token ${tokenIdx + 1} ($diceValue steps)."
+      }
     }
 
     if (diceValue == 6) {
-      statusLine += " You rolled 6 — roll again!"
+      statusLine += " Extra turn on 6 — roll again!"
     } else {
       isPlayerTurn = false
       runComputerTurn()
@@ -259,29 +301,27 @@ fun NaijaLudoScreen(
   fun rollPlayerDice() {
     if (!isPlayerTurn || awaitingMove || isRolling || winnerIsPlayer != null) return
     isRolling = true
-    soundManager.playDiceRoll()
     scope.launch {
-      delay(260L)
       val rolled = Random.nextInt(1, 7)
-      diceValue = rolled
+      animateDiceRoll(rolled)
       isRolling = false
-      val movable = playerTokens.indices.filter { LudoRules.canMoveToken(playerTokens[it], rolled) }
+      val movable = playerTokens.indices.filter { ClassicLudoRules.canMoveToken(playerTokens[it], rolled) }
       if (movable.isEmpty()) {
         statusLine = "You rolled $rolled — no token can move. Computer turn!"
         isPlayerTurn = false
         runComputerTurn()
       } else {
         awaitingMove = true
-        statusLine = "You rolled $rolled! Tap a token button to move."
+        statusLine = "You rolled $rolled! Tap a glowing token to move."
         if (rolled == 6) {
-          soundManager.speak("Six! Sweet roll!")
+          soundManager.speak("Six don come!")
         }
       }
     }
   }
 
   val movableTokens = if (isPlayerTurn && awaitingMove) {
-    playerTokens.indices.filter { LudoRules.canMoveToken(playerTokens[it], diceValue) }
+    playerTokens.indices.filter { ClassicLudoRules.canMoveToken(playerTokens[it], diceValue) }
   } else {
     emptyList()
   }
@@ -308,7 +348,7 @@ fun NaijaLudoScreen(
           .fillMaxSize()
           .padding(innerPadding)
           .verticalScroll(rememberScrollState())
-          .padding(14.dp),
+          .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Column(
@@ -316,208 +356,127 @@ fun NaijaLudoScreen(
             .fillMaxWidth()
             .widthIn(max = 560.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          // Turn & Score Strip
-          Row(
+          // Player Color Picker + Home Counters
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = RoyalPurple,
+            border = BorderStroke(1.2.dp, NaijaGold.copy(alpha = 0.5f)),
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(
-              text = "YOU (GREEN): ${playerTokens.count { it == LudoRules.FINISH_PROGRESS }}/2 HOME",
-              style = MaterialTheme.typography.labelMedium,
-              fontWeight = FontWeight.Bold,
-              color = SuccessGreen,
-            )
-            Text(
-              text = "CPU (RED): ${computerTokens.count { it == LudoRules.FINISH_PROGRESS }}/2 HOME",
-              style = MaterialTheme.typography.labelMedium,
-              fontWeight = FontWeight.Bold,
-              color = Color(0xFFFB7185),
-            )
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "YOU (${playerColor.displayName}): ${playerTokens.count { it == ClassicLudoRules.FINISH_PROGRESS }}/4 HOME",
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Black,
+                  color = playerColor.primary,
+                )
+                Text(
+                  text = "CPU (${computerColor.displayName}): ${computerTokens.count { it == ClassicLudoRules.FINISH_PROGRESS }}/4 HOME",
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = CrispWhite.copy(alpha = 0.85f),
+                )
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = if (matchStarted) "COLOUR LOCKED" else "PICK COLOUR:",
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.Black,
+                  color = CrispWhite.copy(alpha = 0.78f),
+                )
+                Row(
+                  horizontalArrangement = Arrangement.spacedBy(2.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  LudoColor.entries.forEach { color ->
+                    val chosen = playerColor == color
+                    Box(
+                      modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(color.primary)
+                        .border(
+                          width = if (chosen) 3.dp else 1.dp,
+                          color = if (chosen) NaijaGold else CrispWhite.copy(alpha = 0.5f),
+                          shape = CircleShape,
+                        )
+                        .clickable(enabled = !matchStarted) {
+                          playerColor = color
+                          scope.launch { repository.setLudoColor(color) }
+                          statusLine = "Color set to ${color.displayName}! Roll dice to play!"
+                        }
+                        .testTag("ludo_color_${color.name.lowercase()}"),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      if (chosen) {
+                        Icon(Icons.Filled.Check, contentDescription = color.displayName, tint = CrispWhite, modifier = Modifier.size(16.dp))
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
 
           // Status Banner
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = EmeraldFeltDark,
-            border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.4f)),
+            border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.45f)),
           ) {
             Text(
               text = statusLine,
-              style = MaterialTheme.typography.bodyMedium,
+              style = MaterialTheme.typography.bodySmall,
+              fontWeight = FontWeight.Bold,
               color = CrispWhite,
               textAlign = TextAlign.Center,
               modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 9.dp)
+                .padding(horizontal = 10.dp, vertical = 7.dp)
                 .testTag("ludo_status_banner"),
             )
           }
 
-          // Crisp 8x8 Perimeter Ludo Board
-          Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = CardIvory,
-            border = BorderStroke(3.dp, NaijaGold),
-            shadowElevation = 8.dp,
-            modifier = Modifier
-              .fillMaxWidth()
-              .aspectRatio(1f)
-              .testTag("ludo_board"),
-          ) {
-            Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-              val cell = size.width / 8f
+          // FULL 15x15 CLASSIC LUDO BOARD (direct tap on tokens!)
+          ClassicLudoBoard(
+            playerColor = playerColor,
+            computerColor = computerColor,
+            playerTokens = playerTokens,
+            computerTokens = computerTokens,
+            movableTokenIndices = movableTokens,
+            pulsePhase = pulsePhase,
+            onTokenTapped = { idx -> movePlayerToken(idx) },
+          )
 
-              // Draw inner decorative felt area
-              drawRoundRect(
-                color = Color(0xFFECFDF5),
-                topLeft = Offset(cell, cell),
-                size = Size(cell * 6, cell * 6),
-                cornerRadius = CornerRadius(12f, 12f),
-              )
-
-              // Draw outer 28 track cells
-              LUDO_OUTER_COORDS.forEachIndexed { idx, (gx, gy) ->
-                val bg = when (idx) {
-                  LudoRules.PLAYER_START_OFFSET -> SuccessGreen.copy(alpha = 0.45f)
-                  LudoRules.COMPUTER_START_OFFSET -> Color(0xFFFB7185).copy(alpha = 0.45f)
-                  in LudoRules.SAFE_GLOBAL_INDICES -> NaijaGold.copy(alpha = 0.35f)
-                  else -> Color.White
-                }
-                drawRoundRect(
-                  color = bg,
-                  topLeft = Offset(gx * cell + 2f, gy * cell + 2f),
-                  size = Size(cell - 4f, cell - 4f),
-                  cornerRadius = CornerRadius(6f, 6f),
-                )
-                drawRoundRect(
-                  color = Color(0xFF334155).copy(alpha = 0.3f),
-                  topLeft = Offset(gx * cell + 2f, gy * cell + 2f),
-                  size = Size(cell - 4f, cell - 4f),
-                  cornerRadius = CornerRadius(6f, 6f),
-                  style = Stroke(width = 1.5f),
-                )
-                if (idx in LudoRules.SAFE_GLOBAL_INDICES) {
-                  drawCircle(
-                    color = NaijaGold,
-                    radius = cell * 0.14f,
-                    center = Offset((gx + 0.5f) * cell, (gy + 0.5f) * cell),
-                  )
-                }
-              }
-
-              // Draw home stretch cells
-              PLAYER_HOME_STRETCH.forEach { (gx, gy) ->
-                drawRoundRect(
-                  color = SuccessGreen.copy(alpha = 0.5f),
-                  topLeft = Offset(gx * cell + 3f, gy * cell + 3f),
-                  size = Size(cell - 6f, cell - 6f),
-                  cornerRadius = CornerRadius(8f, 8f),
-                )
-              }
-              COMPUTER_HOME_STRETCH.forEach { (gx, gy) ->
-                drawRoundRect(
-                  color = Color(0xFFFB7185).copy(alpha = 0.5f),
-                  topLeft = Offset(gx * cell + 3f, gy * cell + 3f),
-                  size = Size(cell - 6f, cell - 6f),
-                  cornerRadius = CornerRadius(8f, 8f),
-                )
-              }
-
-              // Center HOME target
-              drawCircle(
-                color = NaijaGold,
-                radius = cell * 0.72f,
-                center = Offset(size.width / 2f, size.height / 2f),
-              )
-              drawCircle(
-                color = RoyalPurple,
-                radius = cell * 0.48f,
-                center = Offset(size.width / 2f, size.height / 2f),
-              )
-
-              fun drawTokenAt(center: Offset, color: Color, highlight: Boolean, labelOffset: Float = 0f) {
-                val c = Offset(center.x + labelOffset, center.y)
-                if (highlight) {
-                  drawCircle(color = NaijaGold, radius = cell * 0.37f, center = c)
-                }
-                drawCircle(color = Color.Black.copy(alpha = 0.28f), radius = cell * 0.28f, center = Offset(c.x + 2f, c.y + 3f))
-                drawCircle(color = color, radius = cell * 0.28f, center = c)
-                drawCircle(color = CrispWhite, radius = cell * 0.28f, center = c, style = Stroke(width = 3f))
-              }
-
-              fun cellCenter(gx: Int, gy: Int): Offset = Offset((gx + 0.5f) * cell, (gy + 0.5f) * cell)
-
-              // Draw Player tokens (Green)
-              playerTokens.forEachIndexed { idx, prog ->
-                val pt = when {
-                  prog == -1 -> cellCenter(1 + idx, 5)
-                  prog < LudoRules.TRACK_LENGTH -> {
-                    val g = LudoRules.globalIndex(prog, LudoRules.PLAYER_START_OFFSET) ?: 0
-                    cellCenter(LUDO_OUTER_COORDS[g].first, LUDO_OUTER_COORDS[g].second)
-                  }
-                  prog < LudoRules.FINISH_PROGRESS -> {
-                    val s = (prog - LudoRules.TRACK_LENGTH).coerceIn(0, 2)
-                    cellCenter(PLAYER_HOME_STRETCH[s].first, PLAYER_HOME_STRETCH[s].second)
-                  }
-                  else -> Offset(size.width / 2f - 10f + idx * 20f, size.height / 2f - 10f)
-                }
-                drawTokenAt(
-                  center = pt,
-                  color = Color(0xFF16A34A),
-                  highlight = idx in movableTokens,
-                  labelOffset = if (idx == 0) -5f else 5f,
-                )
-              }
-
-              // Draw Computer tokens (Red)
-              computerTokens.forEachIndexed { idx, prog ->
-                val pt = when {
-                  prog == -1 -> cellCenter(5 + idx, 2)
-                  prog < LudoRules.TRACK_LENGTH -> {
-                    val g = LudoRules.globalIndex(prog, LudoRules.COMPUTER_START_OFFSET) ?: 0
-                    cellCenter(LUDO_OUTER_COORDS[g].first, LUDO_OUTER_COORDS[g].second)
-                  }
-                  prog < LudoRules.FINISH_PROGRESS -> {
-                    val s = (prog - LudoRules.TRACK_LENGTH).coerceIn(0, 2)
-                    cellCenter(COMPUTER_HOME_STRETCH[s].first, COMPUTER_HOME_STRETCH[s].second)
-                  }
-                  else -> Offset(size.width / 2f - 10f + idx * 20f, size.height / 2f + 12f)
-                }
-                drawTokenAt(
-                  center = pt,
-                  color = Color(0xFFDC2626),
-                  highlight = false,
-                  labelOffset = if (idx == 0) -5f else 5f,
-                )
-              }
-            }
-          }
-
-          // Dice Roll + Token Select Controls
+          // Animated Dice + Roll Button
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Surface(
-              shape = RoundedCornerShape(14.dp),
-              color = CrispWhite,
-              border = BorderStroke(2.dp, NaijaGold),
-              modifier = Modifier.size(64.dp),
-            ) {
-              Box(contentAlignment = Alignment.Center) {
-                Text(
-                  text = "$diceValue",
-                  fontFamily = JetBrainsMonoFontFamily,
-                  fontWeight = FontWeight.Black,
-                  fontSize = 30.sp,
-                  color = RoyalPurpleDeep,
-                )
-              }
-            }
+            AnimatedDiceFace(
+              value = diceValue,
+              rotationDeg = diceSpin.value,
+              scale = diceScale.value,
+              borderColor = if (diceValue == 6) Color(0xFFDC2626) else NaijaGold,
+            )
             Button(
               onClick = { rollPlayerDice() },
               enabled = isPlayerTurn && !awaitingMove && !isRolling && winnerIsPlayer == null,
@@ -534,46 +493,50 @@ fun NaijaLudoScreen(
               Icon(Icons.Filled.Casino, contentDescription = "Roll Dice", modifier = Modifier.size(24.dp))
               Spacer(modifier = Modifier.width(8.dp))
               Text(
-                text = if (isPlayerTurn) "ROLL DICE" else "CPU TURN...",
+                text = when {
+                  isRolling -> "ROLLING..."
+                  awaitingMove -> "TAP TOKEN"
+                  isPlayerTurn -> "ROLL DICE"
+                  else -> "CPU TURN..."
+                },
                 fontWeight = FontWeight.Black,
-                fontSize = 17.sp,
+                fontSize = 16.sp,
               )
             }
           }
 
-          // Clear large token action buttons so small phone taps never miss
+          // 4 Clear Token Quick-Tap Buttons (easy backup for small phones)
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            repeat(2) { idx ->
+            repeat(ClassicLudoRules.TOKENS_PER_PLAYER) { idx ->
               val prog = playerTokens[idx]
               val canMove = idx in movableTokens
               val stateText = when {
-                prog == -1 -> "In Base"
-                prog >= LudoRules.FINISH_PROGRESS -> "HOME!"
-                else -> "Step $prog/31"
+                prog == -1 -> "Base"
+                prog >= ClassicLudoRules.FINISH_PROGRESS -> "HOME"
+                else -> "$prog/56"
               }
               Button(
                 onClick = { movePlayerToken(idx) },
                 enabled = canMove,
                 modifier = Modifier
                   .weight(1f)
-                  .height(52.dp)
+                  .height(48.dp)
                   .testTag("ludo_token_${idx}_button"),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                  containerColor = SuccessGreen,
-                  contentColor = RoyalPurpleDeep,
+                  containerColor = playerColor.primary,
+                  contentColor = CrispWhite,
                   disabledContainerColor = RoyalPurple.copy(alpha = 0.7f),
                   disabledContentColor = MutedWhite,
                 ),
               ) {
-                Text(
-                  text = "Token ${idx + 1} ($stateText)",
-                  style = MaterialTheme.typography.labelMedium,
-                  fontWeight = FontWeight.Bold,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                  Text("T${idx + 1}", fontSize = 11.sp, fontWeight = FontWeight.Black)
+                  Text(stateText, fontSize = 9.sp)
+                }
               }
             }
           }
@@ -583,7 +546,7 @@ fun NaijaLudoScreen(
   }
 
   winnerIsPlayer?.let { playerWon ->
-    val earned = (if (playerWon) 60 else 10) + dailyBonusEarned
+    val earned = (if (playerWon) 90 else 15) + dailyBonusEarned
     AlertDialog(
       onDismissRequest = {},
       containerColor = RoyalPurple,
@@ -598,23 +561,19 @@ fun NaijaLudoScreen(
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
-            text = "Virtual Coins Earned: +$earned\nLudo Wins: ${hubStats.ludoWins + if (playerWon) 1 else 0}",
+            text = "All 4 tokens finished!\nVirtual Coins Earned: +$earned\nTotal Ludo Wins: ${hubStats.ludoWins + if (playerWon) 1 else 0}",
             style = MaterialTheme.typography.bodyLarge,
             color = CrispWhite,
           )
           if (dailyBonusEarned > 0) {
-            Text(
-              text = "Daily Challenge Bonus: +$dailyBonusEarned coins!",
-              style = MaterialTheme.typography.bodySmall,
-              color = NaijaGoldSoft,
-            )
+            Text("Daily Challenge Bonus: +$dailyBonusEarned coins!", color = NaijaGoldSoft, fontSize = 12.sp)
           }
           OutlinedButton(
             onClick = {
               ShareScoreHelper.shareScore(
                 context = context,
                 gameName = "Naija Ludo",
-                scoreSummary = if (playerWon) "Beat the computer at Naija Ludo!" else "Just played Naija Ludo!",
+                scoreSummary = if (playerWon) "Won full 4-token Naija Ludo! (${hubStats.ludoWins + 1} wins)" else "Played full 4-token Naija Ludo!",
                 totalCoins = hubStats.coins + earned,
               )
             },

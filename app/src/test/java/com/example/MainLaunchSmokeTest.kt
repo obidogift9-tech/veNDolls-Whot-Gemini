@@ -45,11 +45,15 @@ class MainLaunchSmokeTest {
     composeRule.onNodeWithTag("top_bar_back_button").performClick()
     composeRule.waitForIdle()
 
-    // Open Hustle
+    // Open Hustle 2D City Life
     composeRule.onNodeWithTag("game_card_hustle").performScrollTo().performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("hustle_tap_button").performClick()
+    composeRule.onNodeWithTag("hustle_start_city_button").performScrollTo().performClick()
     composeRule.waitForIdle()
+    composeRule.onNodeWithTag("hustle_city_canvas").assertIsDisplayed()
+    composeRule.onNodeWithTag("hustle_joystick").assertIsDisplayed()
+    composeRule.onNodeWithTag("hustle_map_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("hustle_interact_button").assertIsDisplayed()
     composeRule.onNodeWithTag("top_bar_back_button").performClick()
     composeRule.waitForIdle()
 
@@ -71,6 +75,7 @@ class MainLaunchSmokeTest {
     composeRule.onNodeWithTag("game_card_ludo").performScrollTo().performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("ludo_board").assertIsDisplayed()
+    composeRule.onNodeWithTag("ludo_roll_button").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("top_bar_back_button").performClick()
     composeRule.waitForIdle()
 

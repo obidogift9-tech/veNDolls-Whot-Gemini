@@ -132,17 +132,16 @@ object HustleContent {
   )
 
   val levelTitles = listOf(
-    "Street Rookie",
-    "POS Boss",
-    "Market Hustler",
-    "Dispatch Oga",
-    "Ride Mogul",
-    "Island Chief",
-    "Naija Legend",
+    "Beginner",
+    "Street Hustler",
+    "Small Business Owner",
+    "Entrepreneur",
+    "Business Tycoon",
+    "Naija Millionaire",
   )
 
   fun titleForLevel(level: Int): String {
-    return levelTitles.getOrElse((level - 1).coerceAtLeast(0)) { "Naija Legend #${level}" }
+    return levelTitles.getOrElse((level - 1).coerceAtLeast(0)) { "Naija Millionaire" }
   }
 
   fun xpNeededForLevel(level: Int): Int = 100 + ((level - 1).coerceAtLeast(0) * 60)
@@ -271,13 +270,27 @@ data class HubStats(
   val whotWins: Int = 0,
   val busBestScore: Int = 0,
   val penaltyBestGoals: Int = 0,
+  val penaltyBestLevel: Int = 1,
+  val penaltyTotalGoals: Int = 0,
   val ludoWins: Int = 0,
+  val ludoColorName: String = LudoColor.GREEN.name,
   val hustleLevel: Int = 1,
   val hustleXp: Int = 0,
+  val hustleHealth: Int = 100,
+  val hustleEnergy: Int = 100,
+  val hustleMissionsDone: Int = 0,
+  val hustleShopLevel: Int = 0,
+  val hustleRoomOwned: Boolean = false,
   val hustleShopOwned: Boolean = false,
   val hustleBikeOwned: Boolean = false,
+  val hustleDanfoOwned: Boolean = false,
   val hustleCarOwned: Boolean = false,
   val hustleHouseOwned: Boolean = false,
+  val hustleAvatarGender: String = AvatarGender.MAN.name,
+  val hustleSkinTone: String = SkinTone.COCOA.name,
+  val hustleHairStyle: String = HairStyle.LOW_CUT.name,
+  val hustleOutfitColor: String = OutfitColor.GREEN.name,
+  val hustleAvatarConfigured: Boolean = false,
   val dailyDate: String = "",
   val dailyCompletedIds: Set<String> = emptySet(),
 ) {
@@ -288,6 +301,28 @@ data class HubStats(
       if (hustleCarOwned) add(HustleUpgrade.CAR)
       if (hustleHouseOwned) add(HustleUpgrade.HOUSE)
     }
+
+  val ownedProperties: Set<HustleProperty>
+    get() = buildSet {
+      if (hustleRoomOwned) add(HustleProperty.ROOM)
+      if (hustleShopOwned) add(HustleProperty.SHOP)
+      if (hustleBikeOwned) add(HustleProperty.BIKE)
+      if (hustleDanfoOwned) add(HustleProperty.DANFO)
+      if (hustleCarOwned) add(HustleProperty.CAR)
+      if (hustleHouseOwned) add(HustleProperty.DUPLEX)
+    }
+
+  val hustleAvatar: HustleAvatarConfig
+    get() = HustleAvatarConfig(
+      gender = AvatarGender.entries.firstOrNull { it.name == hustleAvatarGender } ?: AvatarGender.MAN,
+      skinTone = SkinTone.entries.firstOrNull { it.name == hustleSkinTone } ?: SkinTone.COCOA,
+      hairStyle = HairStyle.entries.firstOrNull { it.name == hustleHairStyle } ?: HairStyle.LOW_CUT,
+      outfitColor = OutfitColor.entries.firstOrNull { it.name == hustleOutfitColor } ?: OutfitColor.GREEN,
+      isConfigured = hustleAvatarConfigured,
+    )
+
+  val hustleMissionBonus: Int
+    get() = ownedProperties.sumOf { it.missionCoinBonus } + (hustleShopLevel * 12)
 
   val tapCoinValue: Int
     get() = 8 + ownedUpgrades.sumOf { it.tapBonus } + ((hustleLevel - 1) * 2)
