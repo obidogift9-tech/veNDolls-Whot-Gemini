@@ -146,10 +146,68 @@ class WhotAndGamesTest {
   fun hustleUpgradedScreensHaveRequiredPresetsVehiclesDistrictsAndSpelling() {
     assertEquals(4, com.example.model.HustleCharacterPreset.entries.size)
     assertEquals(6, com.example.model.HustleVehicleId.entries.size)
-    assertEquals(8, com.example.model.HustleDistrict.entries.size)
+    assertEquals(9, com.example.model.HustleDistrict.entries.size)
+    assertTrue(com.example.model.HustleDistrict.entries.any { it.displayName == "Lagos Island" })
     assertEquals("Victoria Island", com.example.model.HustleDistrict.VICTORIA_ISLAND.displayName)
     assertFalse(com.example.model.HustleDistrict.entries.any { it.displayName.contains("Victorio", ignoreCase = true) })
     assertEquals(4, com.example.model.HustleHouseTier.entries.size)
     assertEquals("Nigerian Millionaire", NaijaCityWorld.titleForLevel(6))
+  }
+
+  @Test
+  fun characterControllerHandlesAnalogSpeedCollisionJumpCameraAndProximity() {
+    val start = com.example.ui.screens.hustle.HustleControllerState(x = 0f, y = 0.08f, cameraX = 0f, cameraY = 0.08f)
+
+    // Small push walks slower than full push
+    val slowStep = com.example.ui.screens.hustle.HustleCharacterController.step(start, 0f, -0.35f, false, null)
+    val fastStep = com.example.ui.screens.hustle.HustleCharacterController.step(start, 0f, -1.0f, false, null)
+    assertTrue(fastStep.y > slowStep.y && slowStep.y > start.y)
+    assertTrue(fastStep.stridePhase > slowStep.stridePhase && slowStep.stridePhase > start.stridePhase)
+
+    // Release stops movement and freezes leg stride
+    val released = com.example.ui.screens.hustle.HustleCharacterController.step(fastStep, 0f, 0f, false, null)
+    assertEquals(fastStep.x, released.x, 0.0001f)
+    assertEquals(fastStep.y, released.y, 0.0001f)
+    assertEquals(fastStep.stridePhase, released.stridePhase, 0.0001f)
+
+    // Run boosts speed and lightly reduces energy
+    val runStep = com.example.ui.screens.hustle.HustleCharacterController.step(start, 0f, -1.0f, true, null)
+    assertTrue(runStep.y > fastStep.y)
+    assertTrue(runStep.energy < start.energy)
+
+    // Jump lifts character up then gravity brings him back down to land at z=0
+    var airborne = com.example.ui.screens.hustle.HustleCharacterController.triggerJump(start)
+    var maxZ = 0f
+    repeat(30) {
+      airborne = com.example.ui.screens.hustle.HustleCharacterController.step(airborne, 0f, 0f, false, null)
+      if (airborne.z > maxZ) maxZ = airborne.z
+    }
+    assertTrue(maxZ > 0.2f)
+    assertEquals(0f, airborne.z, 0.0001f)
+
+    // Collision blocks walking through the left yellow Danfo (-0.96..-0.44, 0.25..0.50)
+    var wall = com.example.ui.screens.hustle.HustleControllerState(x = -0.35f, y = 0.36f, cameraX = -0.35f, cameraY = 0.36f)
+    repeat(20) {
+      wall = com.example.ui.screens.hustle.HustleCharacterController.step(wall, -1.0f, 0f, false, null)
+    }
+    assertTrue(wall.x >= -0.44f + com.example.ui.screens.hustle.HustleCharacterController.PLAYER_HALF_W - 0.001f)
+
+    // Camera smoothly follows behind character
+    assertTrue(fastStep.cameraY > start.cameraY && fastStep.cameraY < fastStep.y)
+
+    // Proximity NPC & Vehicle & Mission arrival
+    assertTrue(com.example.ui.screens.hustle.HustleCharacterController.nearestNpc(0.70f, 0.24f)?.shortName == "Ada")
+    assertTrue(com.example.ui.screens.hustle.HustleCharacterController.nearestVehicle(-0.20f, 0.58f) != null)
+    val marker = com.example.ui.screens.hustle.HustleCharacterController.markerForMission(NaijaCityWorld.missionPool.first())
+    assertTrue(com.example.ui.screens.hustle.HustleCharacterController.isNearMission(marker.worldX, marker.worldY, marker))
+
+    // Smooth turning: pushing right rotates facingAngle positively, pushing left rotates negatively
+    val turnedRight = com.example.ui.screens.hustle.HustleCharacterController.step(start, 1.0f, 0f, false, null)
+    val turnedLeft = com.example.ui.screens.hustle.HustleCharacterController.step(start, -1.0f, 0f, false, null)
+    assertTrue(turnedRight.facingAngle > 0f)
+    assertTrue(turnedLeft.facingAngle < 0f)
+    assertTrue(turnedRight.moveBlend > 0f)
+    assertTrue(turnedRight.idleTime > start.idleTime)
+    assertTrue(released.moveBlend < fastStep.moveBlend)
   }
 }

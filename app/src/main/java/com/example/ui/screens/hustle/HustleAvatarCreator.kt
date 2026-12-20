@@ -45,9 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -93,29 +91,12 @@ fun HustleAvatarCreatorOverlay(
   var selectedSlot by remember { mutableStateOf(WardrobeSlot.SHIRT) }
 
   Box(modifier = modifier.fillMaxSize()) {
-    // Softly blurred warm studio room backdrop inspired by Picture #2 (masks any baked logos/text)
+    // Spotless studio cyclorama backdrop (zero third-party logos or baked UI)
     Image(
-      painter = painterResource(id = R.drawable.img_hustle_wardrobe_bg),
+      painter = painterResource(id = R.drawable.img_hustle_wardrobe_clean),
       contentDescription = "Wardrobe Studio Backdrop",
       contentScale = ContentScale.Crop,
-      modifier = Modifier
-        .fillMaxSize()
-        .blur(24.dp),
-    )
-    // Studio lighting veil ensuring zero third-party logos/names show
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .background(
-          Brush.verticalGradient(
-            colorStops = arrayOf(
-              0.0f to Color(0xECDFDAD3),
-              0.25f to Color(0xC8D6CFC7),
-              0.72f to Color(0xC8C8BFB5),
-              1.0f to Color(0xF5B5ACA2),
-            )
-          )
-        )
+      modifier = Modifier.fillMaxSize(),
     )
 
     Column(

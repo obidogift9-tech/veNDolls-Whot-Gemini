@@ -11,18 +11,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -50,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -104,6 +107,7 @@ fun DashboardScreen(
   onPrivacyClick: () -> Unit,
 ) {
   val snackbarHostState = remember { SnackbarHostState() }
+  val listState = rememberLazyListState()
   val context = LocalContext.current
 
   LaunchedEffect(feedbackMessage) {
@@ -112,40 +116,46 @@ fun DashboardScreen(
     onClearFeedback()
   }
 
-  Scaffold(
-    containerColor = Color.Transparent,
-    contentWindowInsets = WindowInsets.safeDrawing,
-    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-    bottomBar = {
-      // Banner ad shown ONLY on Home menu bottom bar — never covering cards or buttons
-      Surface(
-        color = RoyalPurpleDeep.copy(alpha = 0.98f),
-        tonalElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        HomeBannerAd()
-      }
-    },
-  ) { innerPadding ->
-    NaijaFeltBackdrop {
-      Column(
+  NaijaFeltBackdrop {
+    Scaffold(
+      containerColor = Color.Transparent,
+      contentWindowInsets = WindowInsets.safeDrawing,
+      snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+      bottomBar = {
+        // Banner ad anchored strictly at bottom edge — never covering cards or PLAY buttons
+        Surface(
+          color = RoyalPurpleDeep.copy(alpha = 0.98f),
+          tonalElevation = 0.dp,
+          modifier = Modifier
+            .fillMaxWidth()
+            .clipToBounds(),
+        ) {
+          HomeBannerAd()
+        }
+      },
+    ) { innerPadding ->
+      LazyColumn(
+        state = listState,
         modifier = Modifier
           .fillMaxSize()
           .padding(innerPadding)
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 14.dp, vertical = 12.dp),
+          .consumeWindowInsets(innerPadding)
+          .testTag("home_scroll_list"),
+        contentPadding = PaddingValues(
+          start = 14.dp,
+          end = 14.dp,
+          top = 12.dp,
+          bottom = 28.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 620.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          // Big veNDolls Hero Header
+        // Big veNDolls Hero Header
+        item(key = "hero_header") {
           Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+              .widthIn(max = 620.dp)
+              .fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
             color = RoyalPurple,
             border = BorderStroke(1.5.dp, NaijaGold.copy(alpha = 0.55f)),
@@ -320,16 +330,27 @@ fun DashboardScreen(
               }
             }
           }
+        }
 
-          // Daily Challenge Card
-          DailyChallengeCard(
-            challenges = dailyChallenges,
-            onChallengeClick = onOpenGame,
-          )
+        // Daily Challenge Card
+        item(key = "daily_challenge") {
+          Box(
+            modifier = Modifier
+              .widthIn(max = 620.dp)
+              .fillMaxWidth(),
+          ) {
+            DailyChallengeCard(
+              challenges = dailyChallenges,
+              onChallengeClick = onOpenGame,
+            )
+          }
+        }
 
-          // Section Label
+        // Section Label
+        item(key = "pick_game_header") {
           Row(
             modifier = Modifier
+              .widthIn(max = 620.dp)
               .fillMaxWidth()
               .padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -348,8 +369,10 @@ fun DashboardScreen(
               color = MutedWhite,
             )
           }
+        }
 
-          // 1. Whot (64 Cards)
+        // 1. Whot (64 Cards)
+        item(key = "game_whot") {
           GameMenuCard(
             numberLabel = "1",
             title = "Whot",
@@ -360,8 +383,10 @@ fun DashboardScreen(
             testTag = "game_card_whot",
             onPlayClick = { onOpenGame(GameId.WHOT) },
           )
+        }
 
-          // 2. Naija Hustle Life
+        // 2. Naija Hustle Life
+        item(key = "game_hustle") {
           GameMenuCard(
             numberLabel = "2",
             title = "Naija Hustle Life",
@@ -372,8 +397,10 @@ fun DashboardScreen(
             testTag = "game_card_hustle",
             onPlayClick = { onOpenGame(GameId.HUSTLE) },
           )
+        }
 
-          // 3. Naija Bus Run
+        // 3. Naija Bus Run
+        item(key = "game_bus_run") {
           GameMenuCard(
             numberLabel = "3",
             title = "Naija Bus Run",
@@ -384,8 +411,10 @@ fun DashboardScreen(
             testTag = "game_card_bus_run",
             onPlayClick = { onOpenGame(GameId.BUS_RUN) },
           )
+        }
 
-          // 4. Penalty Football
+        // 4. Penalty Football
+        item(key = "game_penalty") {
           GameMenuCard(
             numberLabel = "4",
             title = "Penalty Football",
@@ -396,8 +425,10 @@ fun DashboardScreen(
             testTag = "game_card_penalty",
             onPlayClick = { onOpenGame(GameId.PENALTY) },
           )
+        }
 
-          // 5. Naija Ludo
+        // 5. Naija Ludo
+        item(key = "game_ludo") {
           GameMenuCard(
             numberLabel = "5",
             title = "Naija Ludo",
@@ -408,10 +439,14 @@ fun DashboardScreen(
             testTag = "game_card_ludo",
             onPlayClick = { onOpenGame(GameId.LUDO) },
           )
+        }
 
-          // Quick Bottom Navigation Chips (Leaderboard / Rules / Privacy)
+        // Quick Bottom Navigation Chips (Leaderboard / Rules / Privacy)
+        item(key = "quick_hub_links") {
           Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+              .widthIn(max = 620.dp)
+              .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             QuickHubPillButton(
@@ -436,30 +471,38 @@ fun DashboardScreen(
               onClick = onPrivacyClick,
             )
           }
+        }
 
-          Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = CardIvory.copy(alpha = 0.96f),
+        item(key = "fun_mode_footer") {
+          Column(
+            modifier = Modifier
+              .widthIn(max = 620.dp)
+              .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(12.dp),
+              color = CardIvory.copy(alpha = 0.96f),
+            ) {
+              Text(
+                text = stringResource(R.string.fun_mode_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = RoyalPurpleDeep,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+              )
+            }
+
             Text(
-              text = stringResource(R.string.fun_mode_note),
+              text = stringResource(R.string.company_footer),
               style = MaterialTheme.typography.bodySmall,
-              color = RoyalPurpleDeep,
-              fontWeight = FontWeight.SemiBold,
+              color = MutedWhite,
               textAlign = TextAlign.Center,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             )
           }
-
-          Text(
-            text = stringResource(R.string.company_footer),
-            style = MaterialTheme.typography.bodySmall,
-            color = MutedWhite,
-            textAlign = TextAlign.Center,
-          )
-
-          Spacer(modifier = Modifier.height(6.dp))
         }
       }
     }
@@ -573,12 +616,14 @@ private fun DailyChallengeCard(
             width = 1.dp,
             color = if (ch.isCompleted) SuccessGreen.copy(alpha = 0.6f) else NaijaGold.copy(alpha = 0.2f),
           ),
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
         ) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 10.dp, vertical = 9.dp),
+              .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Icon(
@@ -622,8 +667,8 @@ private fun GameMenuCard(
   onPlayClick: () -> Unit,
 ) {
   Surface(
-    onClick = onPlayClick,
     modifier = Modifier
+      .widthIn(max = 620.dp)
       .fillMaxWidth()
       .testTag(testTag),
     shape = RoundedCornerShape(20.dp),
@@ -723,14 +768,14 @@ private fun GameMenuCard(
         Button(
           onClick = onPlayClick,
           modifier = Modifier
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .testTag("${testTag}_play_button"),
           shape = RoundedCornerShape(14.dp),
           colors = ButtonDefaults.buttonColors(
             containerColor = accentColor,
             contentColor = RoyalPurpleDeep,
           ),
-          contentPadding = PaddingValues(horizontal = 16.dp),
+          contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.PlayArrow,

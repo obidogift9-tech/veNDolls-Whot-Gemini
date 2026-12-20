@@ -1,11 +1,15 @@
 package com.example.ui.screens.hustle
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,27 +19,41 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backpack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.R
 import com.example.model.HubStats
 import com.example.model.HustleDistrict
 import com.example.model.HustleMission
@@ -47,6 +65,291 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.NaijaGold
 import com.example.ui.theme.RoyalPurple
 import com.example.ui.theme.SuccessGreen
+
+@Composable
+fun HustleMainMenuOverlay(
+  hubStats: HubStats,
+  onContinue: () -> Unit,
+  onNewGame: () -> Unit,
+  onOpenSettings: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Box(modifier = modifier.fillMaxSize()) {
+    Image(
+      painter = painterResource(id = R.drawable.img_hustle_city_clean),
+      contentDescription = "Lagos Open World Backdrop",
+      contentScale = ContentScale.Crop,
+      modifier = Modifier.fillMaxSize(),
+    )
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(
+          Brush.verticalGradient(
+            listOf(Color(0xAA06101B), Color(0x6606101B), Color(0xDD06101B))
+          )
+        )
+    )
+
+    Column(
+      modifier = Modifier
+        .align(Alignment.Center)
+        .width(340.dp)
+        .background(Color(0xE80F172A), RoundedCornerShape(24.dp))
+        .padding(20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Text(
+        text = "NAIJA HUSTLE LIFE",
+        color = NaijaGold,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.Black,
+        letterSpacing = 1.sp,
+      )
+      Text(
+        text = "Lv ${hubStats.hustleLevel} ${NaijaCityWorld.titleForLevel(hubStats.hustleLevel)} • ${hubStats.activeDistrict.displayName} • ${hubStats.coins} Coins",
+        color = Color(0xFFE2E8F0),
+        fontSize = 11.sp,
+      )
+
+      Button(
+        onClick = onContinue,
+        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = Color(0xFF052E16)),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(50.dp)
+          .testTag("hustle_menu_continue_button"),
+      ) {
+        Icon(Icons.Default.PlayArrow, contentDescription = null)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+          text = if (hubStats.hustleAvatarConfigured) "CONTINUE GAME" else "PLAY NOW",
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Black,
+        )
+      }
+
+      Button(
+        onClick = onNewGame,
+        colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple, contentColor = CrispWhite),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(48.dp)
+          .testTag("hustle_menu_new_game_button"),
+      ) {
+        Icon(Icons.Default.Refresh, contentDescription = null, tint = NaijaGold)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("NEW GAME", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+      }
+
+      Button(
+        onClick = onOpenSettings,
+        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF334155), contentColor = CrispWhite),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(48.dp)
+          .testTag("hustle_menu_settings_button"),
+      ) {
+        Icon(Icons.Default.Settings, contentDescription = null, tint = NaijaGold)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("SETTINGS", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+      }
+    }
+  }
+}
+
+@Composable
+fun HustleInventoryDialog(
+  hubStats: HubStats,
+  onSellItem: (goodName: String, sellValue: Int, xpGain: Int) -> Unit,
+  onOpenMarket: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  Dialog(onDismissRequest = onDismiss) {
+    Surface(
+      color = Color(0xFF14111E),
+      shape = RoundedCornerShape(22.dp),
+      border = BorderStroke(1.5.dp, NaijaGold),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Backpack, contentDescription = null, tint = NaijaGold)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("MY INVENTORY", color = CrispWhite, fontSize = 15.sp, fontWeight = FontWeight.Black)
+          }
+          IconButton(onClick = onDismiss) {
+            Icon(Icons.Default.Close, contentDescription = "Close", tint = CrispWhite)
+          }
+        }
+        val items = listOf(
+          Triple("Plantain Basket", hubStats.hustleInvPlantain, 50 to 22),
+          Triple("Ankara Fabric", hubStats.hustleInvAnkara, 105 to 34),
+          Triple("Phone Accessories", hubStats.hustleInvAccessories, 165 to 48),
+        )
+        items.forEach { (name, qty, rewardPair) ->
+          Surface(
+            color = Color(0xFF1E293B),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Row(
+              modifier = Modifier.padding(12.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column {
+                Text(name, color = CrispWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Owned: $qty • Sell +${rewardPair.first} Coins", color = NaijaGold, fontSize = 11.sp)
+              }
+              Button(
+                onClick = { onSellItem(name, rewardPair.first, rewardPair.second) },
+                enabled = qty > 0,
+                colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = Color(0xFF052E16)),
+                shape = RoundedCornerShape(10.dp),
+              ) {
+                Text("Sell 1", fontSize = 11.sp, fontWeight = FontWeight.Black)
+              }
+            }
+          }
+        }
+        Button(
+          onClick = {
+            onDismiss()
+            onOpenMarket()
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple, contentColor = CrispWhite),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text("Buy More Goods at Market", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun HustleSettingsDialog(
+  soundEnabled: Boolean,
+  vibrationEnabled: Boolean,
+  onToggleSound: () -> Unit,
+  onToggleVibration: (Boolean) -> Unit,
+  onOpenMainMenu: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  Dialog(onDismissRequest = onDismiss) {
+    Surface(
+      color = Color(0xFF0F172A),
+      shape = RoundedCornerShape(22.dp),
+      border = BorderStroke(1.5.dp, NaijaGold),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Settings, contentDescription = null, tint = NaijaGold)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("GAME SETTINGS", color = CrispWhite, fontSize = 15.sp, fontWeight = FontWeight.Black)
+          }
+          IconButton(onClick = onDismiss) {
+            Icon(Icons.Default.Close, contentDescription = "Close", tint = CrispWhite)
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.VolumeUp, contentDescription = null, tint = NaijaGold)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Sound & Naija Voice", color = CrispWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+          }
+          Switch(
+            checked = soundEnabled,
+            onCheckedChange = { onToggleSound() },
+            colors = SwitchDefaults.colors(checkedThumbColor = NaijaGold),
+          )
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Vibration, contentDescription = null, tint = NaijaGold)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Vibration Feedback", color = CrispWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+          }
+          Switch(
+            checked = vibrationEnabled,
+            onCheckedChange = onToggleVibration,
+            colors = SwitchDefaults.colors(checkedThumbColor = NaijaGold),
+          )
+        }
+        Button(
+          onClick = {
+            onDismiss()
+            onOpenMainMenu()
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF334155), contentColor = CrispWhite),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text("Back to Main Menu", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun HustlePauseDialog(
+  onResume: () -> Unit,
+  onOpenSettings: () -> Unit,
+  onOpenMainMenu: () -> Unit,
+  onExitToHome: () -> Unit,
+) {
+  Dialog(onDismissRequest = onResume) {
+    Surface(
+      color = Color(0xFF0F172A),
+      shape = RoundedCornerShape(22.dp),
+      border = BorderStroke(1.5.dp, NaijaGold),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Default.PauseCircle, contentDescription = null, tint = NaijaGold, modifier = Modifier.size(36.dp))
+        Text("GAME PAUSED", color = CrispWhite, fontSize = 18.sp, fontWeight = FontWeight.Black)
+        Button(onClick = onResume, colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = Color(0xFF052E16)), modifier = Modifier.fillMaxWidth()) {
+          Text("Resume Lagos City", fontWeight = FontWeight.Black)
+        }
+        Button(onClick = { onResume(); onOpenSettings() }, colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple, contentColor = CrispWhite), modifier = Modifier.fillMaxWidth()) {
+          Text("Settings", fontWeight = FontWeight.Bold)
+        }
+        Button(onClick = { onResume(); onOpenMainMenu() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF334155), contentColor = CrispWhite), modifier = Modifier.fillMaxWidth()) {
+          Text("Main Menu", fontWeight = FontWeight.Bold)
+        }
+        Button(onClick = onExitToHome, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7F1D1D), contentColor = CrispWhite), modifier = Modifier.fillMaxWidth()) {
+          Text("Exit to Games Home", fontWeight = FontWeight.Bold)
+        }
+      }
+    }
+  }
+}
 
 @Composable
 fun HustleMissionsDialog(
@@ -79,13 +382,13 @@ fun HustleMissionsDialog(
           }
         }
         Text(
-          text = "Completed: ${hubStats.hustleMissionsDone} • Bonus: +${hubStats.hustleMissionBonus} Coins",
+          text = "Completed: ${hubStats.hustleMissionsDone} • Area Bonus: +${hubStats.hustleMissionBonus} Coins",
           color = Color(0xFFCBD5E1),
           fontSize = 11.sp,
         )
         Spacer(modifier = Modifier.height(10.dp))
         LazyColumn(
-          modifier = Modifier.height(330.dp),
+          modifier = Modifier.height(250.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           items(NaijaCityWorld.missionPool) { mission ->
@@ -108,7 +411,7 @@ fun HustleMissionsDialog(
                   Text("+$payout Coins", color = NaijaGold, fontFamily = JetBrainsMonoFontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(mission.instruction, color = Color(0xFFCBD5E1), fontSize = 11.sp)
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.SpaceBetween,
@@ -154,7 +457,7 @@ fun HustleDistrictsMapDialog(
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.LocationOn, contentDescription = null, tint = NaijaGold)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("LAGOS DISTRICTS MAP", color = CrispWhite, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text("LAGOS OPEN WORLD MAP", color = CrispWhite, fontSize = 15.sp, fontWeight = FontWeight.Black)
           }
           IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "Close", tint = CrispWhite)
@@ -167,7 +470,7 @@ fun HustleDistrictsMapDialog(
         )
         Spacer(modifier = Modifier.height(10.dp))
         LazyColumn(
-          modifier = Modifier.height(340.dp),
+          modifier = Modifier.height(260.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           items(HustleDistrict.entries) { district ->
@@ -214,7 +517,8 @@ fun HustleDistrictsMapDialog(
 fun HustleMarketBuySellDialog(
   coins: Int,
   energy: Int,
-  onTrade: (MarketGood) -> Unit,
+  onBuyGood: (MarketGood) -> Unit,
+  onOpenInventory: () -> Unit,
   onOpenMamaShop: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -242,7 +546,6 @@ fun HustleMarketBuySellDialog(
         }
         Text("Coins: $coins • Energy: $energy/100", color = NaijaGold, fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp)
         NaijaCityWorld.marketGoods.forEach { good ->
-          val profit = good.sellValue - good.cost
           Surface(
             color = Color.Black.copy(alpha = 0.28f),
             shape = RoundedCornerShape(14.dp),
@@ -255,29 +558,42 @@ fun HustleMarketBuySellDialog(
             ) {
               Column(modifier = Modifier.weight(1f)) {
                 Text(good.name, color = CrispWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text("Buy ${good.cost} • Sell ${good.sellValue} (+$profit profit)", color = Color(0xFF86EFAC), fontSize = 11.sp)
+                Text("Buy ${good.cost} • Sell for ${good.sellValue} Coins", color = Color(0xFF86EFAC), fontSize = 11.sp)
               }
               Button(
-                onClick = { onTrade(good) },
-                enabled = coins >= good.cost && energy >= good.energyCost,
+                onClick = { onBuyGood(good) },
+                enabled = coins >= good.cost,
                 colors = ButtonDefaults.buttonColors(containerColor = NaijaGold, contentColor = Color(0xFF18181B)),
                 shape = RoundedCornerShape(10.dp),
               ) {
-                Text("Trade", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Buy", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
               }
             }
           }
         }
-        Button(
-          onClick = {
-            onDismiss()
-            onOpenMamaShop()
-          },
-          colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple, contentColor = CrispWhite),
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Text("Open My Mama Shop Business", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Button(
+            onClick = {
+              onDismiss()
+              onOpenInventory()
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = Color(0xFF052E16)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            Text("Sell Inventory", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+          }
+          Button(
+            onClick = {
+              onDismiss()
+              onOpenMamaShop()
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple, contentColor = CrispWhite),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            Text("Mama Shop", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+          }
         }
       }
     }
@@ -288,6 +604,7 @@ fun HustleMarketBuySellDialog(
 fun HustleTalkDialog(
   npcName: String,
   line: String,
+  coinTip: Int,
   onAcceptQuickTip: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -304,23 +621,15 @@ fun HustleTalkDialog(
           Spacer(modifier = Modifier.width(8.dp))
           Text(npcName, color = NaijaGold, fontSize = 16.sp, fontWeight = FontWeight.Black)
         }
-        Text(
-          text = "\"$line\"",
-          color = CrispWhite,
-          fontSize = 14.sp,
-          lineHeight = 20.sp,
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Text(text = "\"$line\"", color = CrispWhite, fontSize = 14.sp, lineHeight = 20.sp)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Button(
             onClick = onAcceptQuickTip,
             colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = Color(0xFF052E16)),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.weight(1f),
           ) {
-            Text("Collect +15 Coins", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Collect +$coinTip Coins", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
           }
           Button(
             onClick = onDismiss,

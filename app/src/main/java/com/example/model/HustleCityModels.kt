@@ -280,6 +280,7 @@ enum class HustleDistrict(
 ) {
   LAGOS_MAINLAND("Lagos Mainland", 1, "Mainland", Color(0xFF0EA5E9), 0),
   IKEJA("Ikeja", 1, "Ikeja", Color(0xFF0284C7), 15),
+  LAGOS_ISLAND("Lagos Island", 2, "Lagos Island", Color(0xFF0D9488), 25),
   SURULERE("Surulere", 2, "Surulere", Color(0xFF0369A1), 30),
   COMPUTER_VILLAGE("Computer Village", 2, "Comp. Village", Color(0xFF1D4ED8), 45),
   MARKET_DISTRICT("Market District", 3, "Market Dist.", Color(0xFFD97706), 60),

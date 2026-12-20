@@ -62,25 +62,23 @@ fun HustleHouseScreen(
   val isMaxFurn = hubStats.hustleFurnitureLevel >= 5
 
   Box(modifier = modifier.fillMaxSize()) {
-    // Luxury Lagos Duplex living interior (Picture #5!)
+    // Spotless luxury Lagos Duplex living interior (zero watermarks or logos!)
     Image(
-      painter = painterResource(id = R.drawable.img_hustle_duplex_living),
+      painter = painterResource(id = R.drawable.img_hustle_duplex_clean),
       contentDescription = "Luxury Lagos Duplex Interior",
       contentScale = ContentScale.Crop,
       modifier = Modifier.fillMaxSize(),
     )
-    // Strong top/bottom scrims hide any tiny corner text/monogram cleanly
     Box(
       modifier = Modifier
         .fillMaxSize()
         .background(
           Brush.verticalGradient(
             colorStops = arrayOf(
-              0.0f to Color(0xF509080E),
-              0.18f to Color(0x4409080E),
-              0.70f to Color(0x2209080E),
-              0.88f to Color(0xE609080E),
-              1.0f to Color(0xF809080E),
+              0.0f to Color(0x8809080E),
+              0.16f to Color.Transparent,
+              0.78f to Color.Transparent,
+              1.0f to Color(0xCC09080E),
             )
           )
         )

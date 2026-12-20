@@ -267,6 +267,7 @@ fun DrawScope.drawHustleCharacterBack(
   walkPhase: Float,
   isRunning: Boolean,
   jumpLift: Float,
+  turnLean: Float = 0f,
 ) {
   val h = scaleHeight
   val w = h * 0.38f
@@ -274,83 +275,84 @@ fun DrawScope.drawHustleCharacterBack(
   val shirt = avatar.shirtStyle
   val trousers = avatar.trouserColor.color
   val shoes = avatar.shoeColor.color
-  val stride = if (isRunning) h * 0.075f else h * 0.045f
+  val stride = if (isRunning) h * 0.088f else h * 0.056f
   val legSwing = sin(walkPhase) * stride
-  val bob = abs(sin(walkPhase)) * (if (isRunning) h * 0.028f else h * 0.015f)
-  val armSwing = -sin(walkPhase) * (if (isRunning) h * 0.055f else h * 0.028f)
+  val bob = abs(sin(walkPhase)) * (if (isRunning) h * 0.030f else h * 0.017f)
+  val armSwing = -sin(walkPhase) * (if (isRunning) h * 0.062f else h * 0.034f)
+  val shoulderShift = turnLean * (w * 0.14f)
 
   // Ground shadow shrinks as player jumps higher
   val shadowScale = (1f - (jumpLift / (h * 0.9f))).coerceIn(0.45f, 1f)
   drawOval(
-    color = Color.Black.copy(alpha = 0.36f * shadowScale),
-    topLeft = Offset(cx - w * 0.65f * shadowScale, feetY - h * 0.032f),
-    size = Size(w * 1.30f * shadowScale, h * 0.064f * shadowScale),
+    color = Color.Black.copy(alpha = 0.42f * shadowScale),
+    topLeft = Offset(cx - w * 0.68f * shadowScale, feetY - h * 0.032f),
+    size = Size(w * 1.36f * shadowScale, h * 0.066f * shadowScale),
   )
 
   val bodyBottomY = feetY - jumpLift - bob
   val hipY = bodyBottomY - h * 0.44f
   val shoulderY = bodyBottomY - h * 0.73f
   val headCenterY = bodyBottomY - h * 0.865f
+  val bodyCx = cx + shoulderShift
   val shoulderW = if (avatar.gender == AvatarGender.WOMAN) w * 0.76f else w * 0.92f
   val waistW = if (avatar.gender == AvatarGender.WOMAN) w * 0.60f else w * 0.68f
   val legW = w * 0.25f
 
-  // Left & Right Legs (with dynamic stride lift)
+  // Left & Right Legs (with unmistakable dynamic stride lift)
   val leftLift = legSwing.coerceAtLeast(0f)
   val rightLift = (-legSwing).coerceAtLeast(0f)
   val legColor = if (avatar.gender == AvatarGender.WOMAN && shirt.isStriped) skin else trousers
-  drawRoundRect(legColor, Offset(cx - legW * 1.18f, hipY), Size(legW, h * 0.41f - leftLift), CornerRadius(12f))
-  drawRoundRect(legColor, Offset(cx + legW * 0.18f, hipY), Size(legW, h * 0.41f - rightLift), CornerRadius(12f))
+  drawRoundRect(legColor, Offset(cx - legW * 1.18f + shoulderShift * 0.3f, hipY), Size(legW, h * 0.41f - leftLift), CornerRadius(12f))
+  drawRoundRect(legColor, Offset(cx + legW * 0.18f + shoulderShift * 0.3f, hipY), Size(legW, h * 0.41f - rightLift), CornerRadius(12f))
 
   // Trousers subtle crease highlight
   if (!shirt.isStriped || avatar.gender == AvatarGender.MAN) {
-    drawLine(Color.White.copy(alpha = 0.10f), Offset(cx - legW * 0.68f, hipY + h * 0.06f), Offset(cx - legW * 0.68f, bodyBottomY - h * 0.07f - leftLift), strokeWidth = 2f)
-    drawLine(Color.White.copy(alpha = 0.10f), Offset(cx + legW * 0.68f, hipY + h * 0.06f), Offset(cx + legW * 0.68f, bodyBottomY - h * 0.07f - rightLift), strokeWidth = 2f)
+    drawLine(Color.White.copy(alpha = 0.12f), Offset(cx - legW * 0.68f + shoulderShift * 0.3f, hipY + h * 0.06f), Offset(cx - legW * 0.68f + shoulderShift * 0.3f, bodyBottomY - h * 0.07f - leftLift), strokeWidth = 2f)
+    drawLine(Color.White.copy(alpha = 0.12f), Offset(cx + legW * 0.68f + shoulderShift * 0.3f, hipY + h * 0.06f), Offset(cx + legW * 0.68f + shoulderShift * 0.3f, bodyBottomY - h * 0.07f - rightLift), strokeWidth = 2f)
   }
 
   // Shoes from behind
-  drawRoundRect(shoes, Offset(cx - legW * 1.24f, bodyBottomY - h * 0.056f - leftLift), Size(legW * 1.12f, h * 0.056f), CornerRadius(12f))
-  drawRoundRect(shoes, Offset(cx + legW * 0.12f, bodyBottomY - h * 0.056f - rightLift), Size(legW * 1.12f, h * 0.056f), CornerRadius(12f))
+  drawRoundRect(shoes, Offset(cx - legW * 1.24f + shoulderShift * 0.3f, bodyBottomY - h * 0.056f - leftLift), Size(legW * 1.12f, h * 0.056f), CornerRadius(12f))
+  drawRoundRect(shoes, Offset(cx + legW * 0.12f + shoulderShift * 0.3f, bodyBottomY - h * 0.056f - rightLift), Size(legW * 1.12f, h * 0.056f), CornerRadius(12f))
 
   // Back arms
   val armW = w * 0.19f
   val sleeveColor = if (shirt.isStriped) shirt.accent else shirt.primary
-  drawRoundRect(skin, Offset(cx - shoulderW * 0.59f, shoulderY + h * 0.10f + armSwing * 0.4f), Size(armW, h * 0.22f), CornerRadius(14f))
-  drawRoundRect(skin, Offset(cx + shoulderW * 0.59f - armW, shoulderY + h * 0.10f - armSwing * 0.4f), Size(armW, h * 0.22f), CornerRadius(14f))
+  drawRoundRect(skin, Offset(bodyCx - shoulderW * 0.59f, shoulderY + h * 0.10f + armSwing * 0.45f), Size(armW, h * 0.22f), CornerRadius(14f))
+  drawRoundRect(skin, Offset(bodyCx + shoulderW * 0.59f - armW, shoulderY + h * 0.10f - armSwing * 0.45f), Size(armW, h * 0.22f), CornerRadius(14f))
   drawRoundRect(
     sleeveColor,
-    Offset(cx - shoulderW * 0.61f, shoulderY + h * 0.01f + armSwing * 0.2f),
+    Offset(bodyCx - shoulderW * 0.61f, shoulderY + h * 0.01f + armSwing * 0.25f),
     Size(armW * 1.12f, if (shirt.isSuit) h * 0.26f else h * 0.13f),
     CornerRadius(14f),
   )
   drawRoundRect(
     sleeveColor,
-    Offset(cx + shoulderW * 0.61f - armW * 1.12f, shoulderY + h * 0.01f - armSwing * 0.2f),
+    Offset(bodyCx + shoulderW * 0.61f - armW * 1.12f, shoulderY + h * 0.01f - armSwing * 0.25f),
     Size(armW * 1.12f, if (shirt.isSuit) h * 0.26f else h * 0.13f),
     CornerRadius(14f),
   )
   if (shirt.isSuit) {
-    // Signature gold shoulder & cuff trim seen from behind (matches Picture #1!)
     drawLine(
       shirt.accent,
-      Offset(cx - shoulderW * 0.52f, shoulderY + h * 0.02f),
-      Offset(cx - shoulderW * 0.42f, shoulderY + h * 0.22f),
+      Offset(bodyCx - shoulderW * 0.52f, shoulderY + h * 0.02f),
+      Offset(bodyCx - shoulderW * 0.42f, shoulderY + h * 0.22f),
       strokeWidth = 3f,
     )
     drawLine(
       shirt.accent,
-      Offset(cx + shoulderW * 0.52f, shoulderY + h * 0.02f),
-      Offset(cx + shoulderW * 0.42f, shoulderY + h * 0.22f),
+      Offset(bodyCx + shoulderW * 0.52f, shoulderY + h * 0.02f),
+      Offset(bodyCx + shoulderW * 0.42f, shoulderY + h * 0.22f),
       strokeWidth = 3f,
     )
   }
 
   // Back Torso
   val torsoPath = Path().apply {
-    moveTo(cx - shoulderW * 0.5f, shoulderY)
-    lineTo(cx + shoulderW * 0.5f, shoulderY)
-    lineTo(cx + waistW * 0.5f, hipY + if (avatar.gender == AvatarGender.WOMAN && shirt.isStriped) h * 0.15f else h * 0.03f)
-    lineTo(cx - waistW * 0.5f, hipY + if (avatar.gender == AvatarGender.WOMAN && shirt.isStriped) h * 0.15f else h * 0.03f)
+    moveTo(bodyCx - shoulderW * 0.5f, shoulderY)
+    lineTo(bodyCx + shoulderW * 0.5f, shoulderY)
+    lineTo(cx + waistW * 0.5f + shoulderShift * 0.4f, hipY + if (avatar.gender == AvatarGender.WOMAN && shirt.isStriped) h * 0.15f else h * 0.03f)
+    lineTo(cx - waistW * 0.5f + shoulderShift * 0.4f, hipY + if (avatar.gender == AvatarGender.WOMAN && shirt.isStriped) h * 0.15f else h * 0.03f)
     close()
   }
   drawPath(torsoPath, shirt.primary)
@@ -359,40 +361,38 @@ fun DrawScope.drawHustleCharacterBack(
       val totalH = (hipY + h * 0.15f) - shoulderY
       for (i in 0..9) {
         if (i % 2 == 0) {
-          drawRect(shirt.accent, Offset(cx - shoulderW * 0.6f, shoulderY + i * (totalH / 10f)), Size(shoulderW * 1.2f, totalH / 19f))
+          drawRect(shirt.accent, Offset(bodyCx - shoulderW * 0.6f, shoulderY + i * (totalH / 10f)), Size(shoulderW * 1.2f, totalH / 19f))
         }
       }
     }
   } else if (shirt.isSuit) {
-    // Gold piped V-seam across shoulders and spine
-    drawLine(shirt.accent, Offset(cx - shoulderW * 0.46f, shoulderY + 4f), Offset(cx, shoulderY + h * 0.10f), strokeWidth = 3.2f)
-    drawLine(shirt.accent, Offset(cx + shoulderW * 0.46f, shoulderY + 4f), Offset(cx, shoulderY + h * 0.10f), strokeWidth = 3.2f)
-    drawLine(shirt.accent.copy(alpha = 0.72f), Offset(cx, shoulderY + h * 0.10f), Offset(cx, hipY + h * 0.01f), strokeWidth = 2.4f)
-    // Crisp jacket hem
-    drawLine(Color(0xFF09090B), Offset(cx - waistW * 0.50f, hipY + h * 0.02f), Offset(cx + waistW * 0.50f, hipY + h * 0.02f), strokeWidth = 3f)
+    drawLine(shirt.accent, Offset(bodyCx - shoulderW * 0.46f, shoulderY + 4f), Offset(bodyCx, shoulderY + h * 0.10f), strokeWidth = 3.2f)
+    drawLine(shirt.accent, Offset(bodyCx + shoulderW * 0.46f, shoulderY + 4f), Offset(bodyCx, shoulderY + h * 0.10f), strokeWidth = 3.2f)
+    drawLine(shirt.accent.copy(alpha = 0.72f), Offset(bodyCx, shoulderY + h * 0.10f), Offset(cx + shoulderShift * 0.4f, hipY + h * 0.01f), strokeWidth = 2.4f)
+    drawLine(Color(0xFF09090B), Offset(cx - waistW * 0.50f + shoulderShift * 0.4f, hipY + h * 0.02f), Offset(cx + waistW * 0.50f + shoulderShift * 0.4f, hipY + h * 0.02f), strokeWidth = 3f)
   } else {
-    drawLine(Color.Black.copy(alpha = 0.18f), Offset(cx, shoulderY + h * 0.03f), Offset(cx, hipY), strokeWidth = 2f)
+    drawLine(Color.Black.copy(alpha = 0.18f), Offset(bodyCx, shoulderY + h * 0.03f), Offset(cx + shoulderShift * 0.4f, hipY), strokeWidth = 2f)
   }
 
   // Neck & back of ears
-  drawRect(lerp(skin, Color.Black, 0.10f), Offset(cx - w * 0.095f, shoulderY - h * 0.048f), Size(w * 0.19f, h * 0.06f))
+  drawRect(lerp(skin, Color.Black, 0.10f), Offset(bodyCx - w * 0.095f, shoulderY - h * 0.048f), Size(w * 0.19f, h * 0.06f))
   val headR = w * 0.245f
-  drawCircle(skin, radius = headR * 0.24f, center = Offset(cx - headR * 0.96f, headCenterY + headR * 0.1f))
-  drawCircle(skin, radius = headR * 0.24f, center = Offset(cx + headR * 0.96f, headCenterY + headR * 0.1f))
+  drawCircle(skin, radius = headR * 0.24f, center = Offset(bodyCx - headR * 0.96f, headCenterY + headR * 0.1f))
+  drawCircle(skin, radius = headR * 0.24f, center = Offset(bodyCx + headR * 0.96f, headCenterY + headR * 0.1f))
 
   // Head from behind
-  drawOval(skin, Offset(cx - headR, headCenterY - headR * 1.12f), Size(headR * 2f, headR * 2.18f))
-  drawHairBack(cx, headCenterY, headR, avatar.hairStyle, avatar.gender)
+  drawOval(skin, Offset(bodyCx - headR, headCenterY - headR * 1.12f), Size(headR * 2f, headR * 2.18f))
+  drawHairBack(bodyCx, headCenterY, headR, avatar.hairStyle, avatar.gender)
   if (avatar.capStyle != HustleCapStyle.NONE) {
     drawArc(
       color = avatar.capStyle.color,
       startAngle = 180f,
       sweepAngle = 180f,
       useCenter = true,
-      topLeft = Offset(cx - headR * 1.06f, headCenterY - headR * 1.18f),
+      topLeft = Offset(bodyCx - headR * 1.06f, headCenterY - headR * 1.18f),
       size = Size(headR * 2.12f, headR * 1.65f),
     )
-    drawLine(Color.Black.copy(alpha = 0.35f), Offset(cx - headR * 0.85f, headCenterY - headR * 0.28f), Offset(cx + headR * 0.85f, headCenterY - headR * 0.28f), strokeWidth = 4f)
+    drawLine(Color.Black.copy(alpha = 0.35f), Offset(bodyCx - headR * 0.85f, headCenterY - headR * 0.28f), Offset(bodyCx + headR * 0.85f, headCenterY - headR * 0.28f), strokeWidth = 4f)
   }
 }
 
@@ -612,38 +612,78 @@ fun DrawScope.drawPlayerVehicleRear(
   paintColor: HustleVehicleColor,
   avatar: HustleAvatarConfig,
   jumpLift: Float,
+  turnLean: Float = 0f,
+  moveTime: Float = 0f,
+  speedRatio: Float = 0f,
 ) {
   val body = paintColor.hex
   val dark = lerp(body, Color.Black, 0.26f)
-  val topY = groundY - jumpLift
-  drawOval(Color.Black.copy(alpha = 0.42f), Offset(cx - scaleW * 0.56f, groundY - scaleW * 0.07f), Size(scaleW * 1.12f, scaleW * 0.15f))
+  val bounce = if (speedRatio > 0.08f) kotlin.math.abs(sin(moveTime * 14f)) * scaleW * 0.018f * speedRatio else kotlin.math.sin(moveTime * 6f) * scaleW * 0.004f
+  val tiltShift = turnLean * scaleW * 0.055f
+  val topY = groundY - jumpLift - bounce
+  drawOval(Color.Black.copy(alpha = 0.44f), Offset(cx - scaleW * 0.56f, groundY - scaleW * 0.07f), Size(scaleW * 1.12f, scaleW * 0.15f))
+
+  // Subtle live exhaust puff behind moving vehicle
+  if (speedRatio > 0.05f || kotlin.math.sin(moveTime * 4f) > 0.2f) {
+    val puffPhase = (moveTime * (2.6f + speedRatio * 3.8f)) % 1f
+    val puffX = cx - scaleW * 0.28f - tiltShift * 0.5f - puffPhase * scaleW * 0.08f
+    val puffY = groundY - scaleW * 0.08f + puffPhase * scaleW * 0.04f
+    drawCircle(
+      color = Color(0xFFE2E8F0).copy(alpha = (1f - puffPhase) * (0.18f + speedRatio * 0.22f)),
+      radius = scaleW * (0.04f + puffPhase * 0.08f),
+      center = Offset(puffX, puffY),
+    )
+  }
 
   when (vehicle) {
     HustleVehicleId.OKADA, HustleVehicleId.DISPATCH_BIKE -> {
-      drawRoundRect(Color(0xFF0F172A), Offset(cx - scaleW * 0.09f, topY - scaleW * 0.38f), Size(scaleW * 0.18f, scaleW * 0.38f), CornerRadius(14f))
-      drawRoundRect(body, Offset(cx - scaleW * 0.20f, topY - scaleW * 0.48f), Size(scaleW * 0.40f, scaleW * 0.24f), CornerRadius(16f))
-      drawCircle(Color(0xFFEF4444), radius = scaleW * 0.055f, center = Offset(cx, topY - scaleW * 0.36f))
-      drawHustleCharacterBack(cx, topY - scaleW * 0.12f, scaleW * 1.05f, avatar, 0f, false, 0f)
+      drawRoundRect(Color(0xFF0F172A), Offset(cx - scaleW * 0.09f + tiltShift * 0.4f, topY - scaleW * 0.38f), Size(scaleW * 0.18f, scaleW * 0.38f), CornerRadius(14f))
+      drawRoundRect(body, Offset(cx - scaleW * 0.20f + tiltShift * 0.7f, topY - scaleW * 0.48f), Size(scaleW * 0.40f, scaleW * 0.24f), CornerRadius(16f))
+      val tailAlpha = if (speedRatio > 0.08f) 0.95f else 0.70f
+      drawCircle(Color(0xFFEF4444).copy(alpha = tailAlpha), radius = scaleW * 0.055f, center = Offset(cx + tiltShift * 0.7f, topY - scaleW * 0.36f))
+      if (vehicle == HustleVehicleId.DISPATCH_BIKE) {
+        drawRoundRect(Color(0xFF16A34A), Offset(cx - scaleW * 0.24f + tiltShift * 0.8f, topY - scaleW * 0.70f), Size(scaleW * 0.48f, scaleW * 0.26f), CornerRadius(10f))
+      }
+      drawHustleCharacterBack(
+        cx = cx + tiltShift * 0.6f,
+        feetY = topY - scaleW * 0.12f,
+        scaleHeight = scaleW * 1.05f,
+        avatar = avatar,
+        walkPhase = moveTime * (if (speedRatio > 0.1f) 3.5f else 0f),
+        isRunning = false,
+        jumpLift = 0f,
+        turnLean = turnLean,
+      )
     }
     HustleVehicleId.DANFO -> {
       val h = scaleW * 0.96f
-      drawRoundRect(body, Offset(cx - scaleW * 0.48f, topY - h), Size(scaleW * 0.96f, h * 0.92f), CornerRadius(18f))
-      drawRect(Color(0xFF111827), Offset(cx - scaleW * 0.48f, topY - h * 0.40f), Size(scaleW * 0.96f, h * 0.08f))
-      drawRect(Color(0xFF111827), Offset(cx - scaleW * 0.48f, topY - h * 0.28f), Size(scaleW * 0.96f, h * 0.05f))
-      drawRoundRect(Color(0xFF0F172A), Offset(cx - scaleW * 0.39f, topY - h * 0.88f), Size(scaleW * 0.78f, h * 0.34f), CornerRadius(10f))
-      drawRoundRect(Color(0xFFEF4444), Offset(cx - scaleW * 0.42f, topY - h * 0.22f), Size(scaleW * 0.18f, h * 0.10f), CornerRadius(6f))
-      drawRoundRect(Color(0xFFEF4444), Offset(cx + scaleW * 0.24f, topY - h * 0.22f), Size(scaleW * 0.18f, h * 0.10f), CornerRadius(6f))
-      drawRoundRect(Color(0xFFF8FAFC), Offset(cx - scaleW * 0.14f, topY - h * 0.20f), Size(scaleW * 0.28f, h * 0.08f), CornerRadius(4f))
+      drawRoundRect(body, Offset(cx - scaleW * 0.48f + tiltShift, topY - h), Size(scaleW * 0.96f, h * 0.92f), CornerRadius(18f))
+      drawRect(Color(0xFF111827), Offset(cx - scaleW * 0.48f + tiltShift, topY - h * 0.40f), Size(scaleW * 0.96f, h * 0.08f))
+      drawRect(Color(0xFF111827), Offset(cx - scaleW * 0.48f + tiltShift, topY - h * 0.28f), Size(scaleW * 0.96f, h * 0.05f))
+      drawRoundRect(Color(0xFF0F172A), Offset(cx - scaleW * 0.39f + tiltShift, topY - h * 0.88f), Size(scaleW * 0.78f, h * 0.34f), CornerRadius(10f))
+      // Windshield moving street reflection glint
+      val glintX = cx - scaleW * 0.28f + tiltShift + ((moveTime * 48f) % (scaleW * 0.56f))
+      drawLine(Color.White.copy(alpha = 0.20f), Offset(glintX, topY - h * 0.85f), Offset(glintX + scaleW * 0.08f, topY - h * 0.58f), strokeWidth = 4f)
+      // Taillight glow
+      val glow = if (speedRatio < 0.08f) 0.45f else 0.18f
+      drawCircle(Color(0xFFEF4444).copy(alpha = glow), radius = scaleW * 0.11f, center = Offset(cx - scaleW * 0.33f + tiltShift, topY - h * 0.17f))
+      drawCircle(Color(0xFFEF4444).copy(alpha = glow), radius = scaleW * 0.11f, center = Offset(cx + scaleW * 0.33f + tiltShift, topY - h * 0.17f))
+      drawRoundRect(Color(0xFFEF4444), Offset(cx - scaleW * 0.42f + tiltShift, topY - h * 0.22f), Size(scaleW * 0.18f, h * 0.10f), CornerRadius(6f))
+      drawRoundRect(Color(0xFFEF4444), Offset(cx + scaleW * 0.24f + tiltShift, topY - h * 0.22f), Size(scaleW * 0.18f, h * 0.10f), CornerRadius(6f))
+      drawRoundRect(Color(0xFFF8FAFC), Offset(cx - scaleW * 0.14f + tiltShift, topY - h * 0.20f), Size(scaleW * 0.28f, h * 0.08f), CornerRadius(4f))
     }
     else -> {
       val h = scaleW * (if (vehicle == HustleVehicleId.SUV) 0.72f else 0.56f)
-      drawRoundRect(dark, Offset(cx - scaleW * 0.50f, topY - h * 0.28f), Size(scaleW * 1.0f, h * 0.26f), CornerRadius(10f))
-      drawRoundRect(body, Offset(cx - scaleW * 0.48f, topY - h * 0.68f), Size(scaleW * 0.96f, h * 0.48f), CornerRadius(18f))
-      drawRoundRect(body, Offset(cx - scaleW * 0.38f, topY - h), Size(scaleW * 0.76f, h * 0.42f), CornerRadius(18f))
-      drawRoundRect(Color(0xFF0F172A), Offset(cx - scaleW * 0.31f, topY - h * 0.93f), Size(scaleW * 0.62f, h * 0.28f), CornerRadius(10f))
-      drawRoundRect(Color(0xFFEF4444), Offset(cx - scaleW * 0.43f, topY - h * 0.52f), Size(scaleW * 0.20f, h * 0.14f), CornerRadius(6f))
-      drawRoundRect(Color(0xFFEF4444), Offset(cx + scaleW * 0.23f, topY - h * 0.52f), Size(scaleW * 0.20f, h * 0.14f), CornerRadius(6f))
-      drawRoundRect(Color(0xFFF8FAFC), Offset(cx - scaleW * 0.12f, topY - h * 0.36f), Size(scaleW * 0.24f, h * 0.10f), CornerRadius(4f))
+      drawRoundRect(dark, Offset(cx - scaleW * 0.50f + tiltShift, topY - h * 0.28f), Size(scaleW * 1.0f, h * 0.26f), CornerRadius(10f))
+      drawRoundRect(body, Offset(cx - scaleW * 0.48f + tiltShift, topY - h * 0.68f), Size(scaleW * 0.96f, h * 0.48f), CornerRadius(18f))
+      drawRoundRect(body, Offset(cx - scaleW * 0.38f + tiltShift, topY - h), Size(scaleW * 0.76f, h * 0.42f), CornerRadius(18f))
+      drawRoundRect(Color(0xFF0F172A), Offset(cx - scaleW * 0.31f + tiltShift, topY - h * 0.93f), Size(scaleW * 0.62f, h * 0.28f), CornerRadius(10f))
+      val glow = if (speedRatio < 0.08f) 0.45f else 0.18f
+      drawCircle(Color(0xFFEF4444).copy(alpha = glow), radius = scaleW * 0.11f, center = Offset(cx - scaleW * 0.33f + tiltShift, topY - h * 0.45f))
+      drawCircle(Color(0xFFEF4444).copy(alpha = glow), radius = scaleW * 0.11f, center = Offset(cx + scaleW * 0.33f + tiltShift, topY - h * 0.45f))
+      drawRoundRect(Color(0xFFEF4444), Offset(cx - scaleW * 0.43f + tiltShift, topY - h * 0.52f), Size(scaleW * 0.20f, h * 0.14f), CornerRadius(6f))
+      drawRoundRect(Color(0xFFEF4444), Offset(cx + scaleW * 0.23f + tiltShift, topY - h * 0.52f), Size(scaleW * 0.20f, h * 0.14f), CornerRadius(6f))
+      drawRoundRect(Color(0xFFF8FAFC), Offset(cx - scaleW * 0.12f + tiltShift, topY - h * 0.36f), Size(scaleW * 0.24f, h * 0.10f), CornerRadius(4f))
     }
   }
 }

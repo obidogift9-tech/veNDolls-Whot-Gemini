@@ -88,29 +88,12 @@ fun HustleVehicleShowroomScreen(
   val canAfford = hubStats.coins >= selectedVehicle.cost
 
   Box(modifier = modifier.fillMaxSize()) {
-    // Real checkered showroom floor & garage ceiling lights backdrop (Picture #3!)
+    // Spotless checkered showroom floor & garage ceiling lights backdrop (zero logos, zero cars!)
     Image(
-      painter = painterResource(id = R.drawable.img_hustle_showroom_bg),
+      painter = painterResource(id = R.drawable.img_hustle_showroom_clean),
       contentDescription = "Lagos Motors Showroom Backdrop",
       contentScale = ContentScale.Crop,
       modifier = Modifier.fillMaxSize(),
-    )
-    // Dark side panels veil + clean top/bottom scrim masking third-party text & logos completely
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .background(
-          Brush.horizontalGradient(
-            colorStops = arrayOf(
-              0.0f to Color(0xF6080D16),
-              0.27f to Color(0xE8080D16),
-              0.36f to Color(0x22080D16),
-              0.66f to Color(0x22080D16),
-              0.74f to Color(0xEC080D16),
-              1.0f to Color(0xF6080D16),
-            )
-          )
-        )
     )
     Box(
       modifier = Modifier
@@ -118,10 +101,10 @@ fun HustleVehicleShowroomScreen(
         .background(
           Brush.verticalGradient(
             colorStops = arrayOf(
-              0.0f to Color(0xE6080D16),
-              0.16f to Color.Transparent,
-              0.84f to Color.Transparent,
-              1.0f to Color(0xD8080D16),
+              0.0f to Color(0x77080D16),
+              0.25f to Color.Transparent,
+              0.78f to Color.Transparent,
+              1.0f to Color(0x99080D16),
             )
           )
         )
@@ -256,7 +239,7 @@ fun HustleVehicleShowroomScreen(
           }
         }
 
-        // Soft center floor spotlight plate covering original center car cleanly
+        // Subtle translucent showroom spotlight sheen on the clean checkered floor
         Canvas(
           modifier = Modifier
             .fillMaxSize()
@@ -264,10 +247,10 @@ fun HustleVehicleShowroomScreen(
         ) {
           drawOval(
             brush = Brush.radialGradient(
-              listOf(Color(0xEE0F172A), Color(0xCC0F172A), Color.Transparent)
+              listOf(Color(0x2838BDF8), Color(0x140F172A), Color.Transparent)
             ),
-            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.02f, size.height * 0.25f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.96f, size.height * 0.72f),
+            topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.06f, size.height * 0.56f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.88f, size.height * 0.36f),
           )
           drawHustleVehicleShowroom(
             cx = size.width * 0.5f,

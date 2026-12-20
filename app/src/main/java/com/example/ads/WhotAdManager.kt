@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -306,7 +307,8 @@ fun HomeBannerAd(
       modifier = modifier
         .fillMaxWidth()
         .navigationBarsPadding()
-        .padding(top = 4.dp, bottom = 4.dp)
+        .clipToBounds()
+        .padding(top = 2.dp, bottom = 2.dp)
         .height(50.dp)
         .testTag("home_banner_ad"),
       contentAlignment = Alignment.Center,
@@ -314,6 +316,10 @@ fun HomeBannerAd(
       AndroidView(
         factory = { ctx ->
           FrameLayout(ctx).apply {
+            clipChildren = true
+            clipToPadding = true
+            isFocusable = false
+            isFocusableInTouchMode = false
             runCatching {
               addView(
                 adView,
@@ -326,7 +332,10 @@ fun HomeBannerAd(
             }
           }
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(50.dp)
+          .clipToBounds(),
       )
     }
   }

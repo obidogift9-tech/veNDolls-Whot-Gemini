@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -52,6 +53,7 @@ class PlayerStatsRepository(private val context: Context) {
     val GAMES = intPreferencesKey("games")
     val COINS = intPreferencesKey("virtual_coins")
     val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
+    val VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
 
     val WHOT_WINS = intPreferencesKey("whot_wins")
     val BUS_BEST_SCORE = intPreferencesKey("bus_best_score")
@@ -70,9 +72,14 @@ class PlayerStatsRepository(private val context: Context) {
     val HUSTLE_SHOP_LEVEL = intPreferencesKey("hustle_shop_level")
     val HUSTLE_SHOP_STOCK = intPreferencesKey("hustle_shop_stock")
     val HUSTLE_SHOP_PENDING = intPreferencesKey("hustle_shop_pending_earnings")
+    val HUSTLE_INV_PLANTAIN = intPreferencesKey("hustle_inv_plantain")
+    val HUSTLE_INV_ANKARA = intPreferencesKey("hustle_inv_ankara")
+    val HUSTLE_INV_ACCESSORIES = intPreferencesKey("hustle_inv_accessories")
     val HUSTLE_HOUSE_TIER = intPreferencesKey("hustle_house_tier")
     val HUSTLE_FURNITURE_LEVEL = intPreferencesKey("hustle_furniture_level")
     val HUSTLE_DISTRICT = stringPreferencesKey("hustle_district")
+    val HUSTLE_POS_X = floatPreferencesKey("hustle_pos_x")
+    val HUSTLE_POS_Y = floatPreferencesKey("hustle_pos_y")
     val HUSTLE_ROOM = booleanPreferencesKey("hustle_owned_room")
     val HUSTLE_SHOP = booleanPreferencesKey("hustle_owned_shop")
     val HUSTLE_BIKE = booleanPreferencesKey("hustle_owned_bike")
@@ -106,6 +113,16 @@ class PlayerStatsRepository(private val context: Context) {
   suspend fun setSoundEnabled(enabled: Boolean) {
     context.whotDataStore.edit { prefs ->
       prefs[Keys.SOUND_ENABLED] = enabled
+    }
+  }
+
+  val vibrationEnabledFlow: Flow<Boolean> = context.whotDataStore.data.map { prefs ->
+    prefs[Keys.VIBRATION_ENABLED] ?: true
+  }
+
+  suspend fun setVibrationEnabled(enabled: Boolean) {
+    context.whotDataStore.edit { prefs ->
+      prefs[Keys.VIBRATION_ENABLED] = enabled
     }
   }
 
@@ -289,6 +306,15 @@ class PlayerStatsRepository(private val context: Context) {
     }
   }
 
+  suspend fun saveHustlePositionAndEnergy(posX: Float, posY: Float, energy: Int, stamina: Int) {
+    context.whotDataStore.edit { prefs ->
+      prefs[Keys.HUSTLE_POS_X] = posX.coerceIn(-0.92f, 0.92f)
+      prefs[Keys.HUSTLE_POS_Y] = posY.coerceIn(0f, 1f)
+      prefs[Keys.HUSTLE_ENERGY] = energy.coerceIn(0, 100)
+      prefs[Keys.HUSTLE_STAMINA] = stamina.coerceIn(0, 100)
+    }
+  }
+
   suspend fun buyShopStock(crates: Int, cost: Int): Boolean {
     var ok = false
     context.whotDataStore.edit { prefs ->
@@ -333,6 +359,77 @@ class PlayerStatsRepository(private val context: Context) {
       }
     }
     return collected
+  }
+
+  suspend fun buyMarketInventoryGood(goodName: String, cost: Int): Boolean {
+    var ok = false
+    context.whotDataStore.edit { prefs ->
+      val curCoins = prefs[Keys.COINS] ?: FunModeCoins.STARTING_COINS
+      if (curCoins >= cost) {
+        prefs[Keys.COINS] = curCoins - cost
+        when {
+          goodName.contains("Plantain", ignoreCase = true) ->
+            prefs[Keys.HUSTLE_INV_PLANTAIN] = (prefs[Keys.HUSTLE_INV_PLANTAIN] ?: 0) + 1
+          goodName.contains("Ankara", ignoreCase = true) ->
+            prefs[Keys.HUSTLE_INV_ANKARA] = (prefs[Keys.HUSTLE_INV_ANKARA] ?: 0) + 1
+          else ->
+            prefs[Keys.HUSTLE_INV_ACCESSORIES] = (prefs[Keys.HUSTLE_INV_ACCESSORIES] ?: 0) + 1
+        }
+        prefs[Keys.HUSTLE_XP] = (prefs[Keys.HUSTLE_XP] ?: 0) + 8
+        ok = true
+      }
+    }
+    return ok
+  }
+
+  suspend fun sellMarketInventoryGood(goodName: String, sellValue: Int, xpGain: Int): Boolean {
+    var ok = false
+    context.whotDataStore.edit { prefs ->
+      val key = when {
+        goodName.contains("Plantain", ignoreCase = true) -> Keys.HUSTLE_INV_PLANTAIN
+        goodName.contains("Ankara", ignoreCase = true) -> Keys.HUSTLE_INV_ANKARA
+        else -> Keys.HUSTLE_INV_ACCESSORIES
+      }
+      val qty = prefs[key] ?: 0
+      if (qty > 0) {
+        prefs[key] = qty - 1
+        prefs[Keys.COINS] = (prefs[Keys.COINS] ?: FunModeCoins.STARTING_COINS) + sellValue
+        prefs[Keys.HUSTLE_XP] = (prefs[Keys.HUSTLE_XP] ?: 0) + xpGain
+        ok = true
+      }
+    }
+    return ok
+  }
+
+  suspend fun resetHustleNewGame() {
+    context.whotDataStore.edit { prefs ->
+      prefs[Keys.HUSTLE_LEVEL] = 1
+      prefs[Keys.HUSTLE_XP] = 0
+      prefs[Keys.HUSTLE_HEALTH] = 100
+      prefs[Keys.HUSTLE_ENERGY] = 100
+      prefs[Keys.HUSTLE_STAMINA] = 100
+      prefs[Keys.HUSTLE_MISSIONS_DONE] = 0
+      prefs[Keys.HUSTLE_SHOP_LEVEL] = 0
+      prefs[Keys.HUSTLE_SHOP_STOCK] = 6
+      prefs[Keys.HUSTLE_SHOP_PENDING] = 0
+      prefs[Keys.HUSTLE_INV_PLANTAIN] = 0
+      prefs[Keys.HUSTLE_INV_ANKARA] = 0
+      prefs[Keys.HUSTLE_INV_ACCESSORIES] = 0
+      prefs[Keys.HUSTLE_HOUSE_TIER] = 0
+      prefs[Keys.HUSTLE_FURNITURE_LEVEL] = 0
+      prefs[Keys.HUSTLE_DISTRICT] = HustleDistrict.LAGOS_MAINLAND.name
+      prefs[Keys.HUSTLE_POS_X] = 0f
+      prefs[Keys.HUSTLE_POS_Y] = 0.08f
+      prefs[Keys.HUSTLE_ROOM] = false
+      prefs[Keys.HUSTLE_SHOP] = false
+      prefs[Keys.HUSTLE_BIKE] = false
+      prefs[Keys.HUSTLE_DANFO] = false
+      prefs[Keys.HUSTLE_CAR] = false
+      prefs[Keys.HUSTLE_HOUSE] = false
+      prefs[Keys.HUSTLE_OWNED_VEHICLES] = emptySet()
+      prefs[Keys.HUSTLE_ACTIVE_VEHICLE] = ""
+      prefs[Keys.HUSTLE_AVATAR_CONFIGURED] = false
+    }
   }
 
   suspend fun buyOrRentHouse(tier: HustleHouseTier): Boolean {
@@ -624,9 +721,14 @@ class PlayerStatsRepository(private val context: Context) {
       hustleShopLevel = prefs[Keys.HUSTLE_SHOP_LEVEL] ?: 0,
       hustleShopStock = (prefs[Keys.HUSTLE_SHOP_STOCK] ?: 6).coerceAtLeast(0),
       hustleShopPendingEarnings = (prefs[Keys.HUSTLE_SHOP_PENDING] ?: 0).coerceAtLeast(0),
+      hustleInvPlantain = (prefs[Keys.HUSTLE_INV_PLANTAIN] ?: 0).coerceAtLeast(0),
+      hustleInvAnkara = (prefs[Keys.HUSTLE_INV_ANKARA] ?: 0).coerceAtLeast(0),
+      hustleInvAccessories = (prefs[Keys.HUSTLE_INV_ACCESSORIES] ?: 0).coerceAtLeast(0),
       hustleHouseTier = (prefs[Keys.HUSTLE_HOUSE_TIER] ?: 0).coerceIn(0, 4),
       hustleFurnitureLevel = (prefs[Keys.HUSTLE_FURNITURE_LEVEL] ?: 0).coerceIn(0, 5),
       hustleDistrictName = prefs[Keys.HUSTLE_DISTRICT] ?: HustleDistrict.LAGOS_MAINLAND.name,
+      hustlePosX = (prefs[Keys.HUSTLE_POS_X] ?: 0f).coerceIn(-0.92f, 0.92f),
+      hustlePosY = (prefs[Keys.HUSTLE_POS_Y] ?: 0.08f).coerceIn(0f, 1f),
       hustleRoomOwned = prefs[Keys.HUSTLE_ROOM] ?: false,
       hustleShopOwned = prefs[Keys.HUSTLE_SHOP] ?: false,
       hustleBikeOwned = prefs[Keys.HUSTLE_BIKE] ?: false,
