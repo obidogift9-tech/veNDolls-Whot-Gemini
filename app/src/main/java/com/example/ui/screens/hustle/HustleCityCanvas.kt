@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -284,14 +285,14 @@ fun HustleCityCanvas(
       // Crisp building title & badge
       drawContext.canvas.nativeCanvas.apply {
         labelPaint.color = android.graphics.Color.WHITE
-        labelPaint.textSize = 26f
-        labelPaint.setShadowLayer(4f, 0f, 2f, android.graphics.Color.BLACK)
-        drawText(b.title, bx + b.width / 2f, by + 56f, labelPaint)
+        labelPaint.textSize = 32f
+        labelPaint.setShadowLayer(5f, 0f, 2f, android.graphics.Color.BLACK)
+        drawText(b.title, bx + b.width / 2f, by + 62f, labelPaint)
 
         badgePaint.color = android.graphics.Color.rgb(250, 204, 21)
-        badgePaint.textSize = 19f
-        badgePaint.setShadowLayer(3f, 0f, 1f, android.graphics.Color.BLACK)
-        drawText(if (isMissionTarget) "★ MISSION HERE" else b.badgeText, bx + b.width / 2f, by + 92f, badgePaint)
+        badgePaint.textSize = 23f
+        badgePaint.setShadowLayer(4f, 0f, 1f, android.graphics.Color.BLACK)
+        drawText(if (isMissionTarget) "★ MISSION HERE" else b.badgeText, bx + b.width / 2f, by + 98f, badgePaint)
       }
     }
 
@@ -415,16 +416,17 @@ fun VirtualJoystick(
   onVectorChanged: (Offset) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val density = LocalDensity.current
+  val maxRadius = remember(density) { with(density) { 36.dp.toPx() } }
   var knobOffset by remember { mutableStateOf(Offset.Zero) }
-  val maxRadius = 42f
 
   Box(
     modifier = modifier
-      .size(116.dp)
+      .size(118.dp)
       .clip(CircleShape)
-      .background(RoyalPurpleDeep.copy(alpha = 0.68f))
-      .border(2.dp, NaijaGold.copy(alpha = 0.72f), CircleShape)
-      .pointerInput(Unit) {
+      .background(RoyalPurpleDeep.copy(alpha = 0.72f))
+      .border(2.5.dp, NaijaGold.copy(alpha = 0.8f), CircleShape)
+      .pointerInput(maxRadius) {
         detectDragGestures(
           onDragEnd = {
             knobOffset = Offset.Zero
@@ -454,14 +456,18 @@ fun VirtualJoystick(
     Canvas(modifier = Modifier.fillMaxSize()) {
       val cx = size.width / 2f
       val cy = size.height / 2f
+      val tickDist = size.minDimension * 0.34f
+      val tickR = size.minDimension * 0.036f
+      val knobR = size.minDimension * 0.21f
       // Directional ticks
-      drawCircle(CrispWhite.copy(alpha = 0.25f), 5f, Offset(cx, cy - 36f))
-      drawCircle(CrispWhite.copy(alpha = 0.25f), 5f, Offset(cx, cy + 36f))
-      drawCircle(CrispWhite.copy(alpha = 0.25f), 5f, Offset(cx - 36f, cy))
-      drawCircle(CrispWhite.copy(alpha = 0.25f), 5f, Offset(cx + 36f, cy))
+      drawCircle(CrispWhite.copy(alpha = 0.32f), tickR, Offset(cx, cy - tickDist))
+      drawCircle(CrispWhite.copy(alpha = 0.32f), tickR, Offset(cx, cy + tickDist))
+      drawCircle(CrispWhite.copy(alpha = 0.32f), tickR, Offset(cx - tickDist, cy))
+      drawCircle(CrispWhite.copy(alpha = 0.32f), tickR, Offset(cx + tickDist, cy))
       // Thumbstick knob
-      drawCircle(NaijaGold, 24f, Offset(cx + knobOffset.x, cy + knobOffset.y))
-      drawCircle(RoyalPurpleDeep, 10f, Offset(cx + knobOffset.x, cy + knobOffset.y))
+      drawCircle(Color.Black.copy(alpha = 0.3f), knobR, Offset(cx + knobOffset.x + 2f, cy + knobOffset.y + 4f))
+      drawCircle(NaijaGold, knobR, Offset(cx + knobOffset.x, cy + knobOffset.y))
+      drawCircle(RoyalPurpleDeep, knobR * 0.42f, Offset(cx + knobOffset.x, cy + knobOffset.y))
     }
   }
 }

@@ -614,11 +614,13 @@ fun PenaltyFootballScreen(
                 drawLine(Color.White.copy(alpha = 0.35f), Offset(goalLeft, y), Offset(goalRight, y), 1.4f)
               }
               // White goalposts & crossbar
-              drawLine(CrispWhite, Offset(goalLeft, goalBottom), Offset(goalLeft, goalTop), 11f, StrokeCap.Round)
-              drawLine(CrispWhite, Offset(goalRight, goalBottom), Offset(goalRight, goalTop), 11f, StrokeCap.Round)
-              drawLine(CrispWhite, Offset(goalLeft, goalTop), Offset(goalRight, goalTop), 11f, StrokeCap.Round)
+              val postStroke = (w * 0.015f).coerceIn(8f, 18f)
+              drawLine(CrispWhite, Offset(goalLeft, goalBottom), Offset(goalLeft, goalTop), postStroke, StrokeCap.Round)
+              drawLine(CrispWhite, Offset(goalRight, goalBottom), Offset(goalRight, goalTop), postStroke, StrokeCap.Round)
+              drawLine(CrispWhite, Offset(goalLeft, goalTop), Offset(goalRight, goalTop), postStroke, StrokeCap.Round)
 
-              // Keeper Character
+              // Keeper Character (scaled to stadium canvas!)
+              val charScale = (w / 720f).coerceIn(0.8f, 2.0f)
               val idleKeeperX = w * 0.5f
               val targetKeeperX = when (keeperTargetLane) {
                 KeeperLane.LEFT -> goalLeft + goalW * 0.18f
@@ -627,17 +629,17 @@ fun PenaltyFootballScreen(
               }
               val kp = keeperDiveProgress.value
               val keeperX = idleKeeperX + (targetKeeperX - idleKeeperX) * kp
-              val keeperY = goalBottom - goalH * 0.26f - (kp * 14f)
+              val keeperY = goalBottom - goalH * 0.26f - (kp * 14f * charScale)
               val keeperLean = when (keeperTargetLane) {
-                KeeperLane.LEFT -> -kp * 28f
+                KeeperLane.LEFT -> -kp * 28f * charScale
                 KeeperLane.CENTER -> 0f
-                KeeperLane.RIGHT -> kp * 28f
+                KeeperLane.RIGHT -> kp * 28f * charScale
               }
-              drawKeeperCharacter(Offset(keeperX, keeperY), keeperLean)
+              drawKeeperCharacter(Offset(keeperX, keeperY), keeperLean, charScale)
 
               // Penalty spot
               val spot = Offset(w * 0.5f, h * 0.78f)
-              drawCircle(CrispWhite, 6f, spot)
+              drawCircle(CrispWhite, 6f * charScale, spot)
 
               // Aiming dashed line & target crosshair while dragging
               if (isDragging && !isKicking) {
@@ -649,31 +651,32 @@ fun PenaltyFootballScreen(
                   color = NaijaGold,
                   start = spot,
                   end = aimPt,
-                  strokeWidth = 5f,
-                  pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 12f)),
+                  strokeWidth = 5f * charScale,
+                  pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f * charScale, 12f * charScale)),
                 )
-                drawCircle(NaijaGold.copy(alpha = 0.28f), 26f, aimPt)
-                drawCircle(NaijaGold, 18f, aimPt, style = Stroke(width = 3.5f))
-                drawCircle(CrispWhite, 5f, aimPt)
+                drawCircle(NaijaGold.copy(alpha = 0.28f), 26f * charScale, aimPt)
+                drawCircle(NaijaGold, 18f * charScale, aimPt, style = Stroke(width = 3.5f * charScale))
+                drawCircle(CrispWhite, 5f * charScale, aimPt)
               }
 
               // Animated Soccer Ball flying with perspective & arc
               val bp = ballProgress.value
               val ballEndX = goalLeft + goalW * aimTargetX
               val ballEndY = goalTop + goalH * aimTargetY
-              val ballArcLift = kotlin.math.sin(bp * Math.PI).toFloat() * 48f * shotPower
+              val ballArcLift = kotlin.math.sin(bp * Math.PI).toFloat() * (h * 0.085f) * shotPower
               val bx = spot.x + (ballEndX - spot.x) * bp
               val by = spot.y + (ballEndY - spot.y) * bp - ballArcLift
-              val ballR = 23f - (bp * 10f)
+              val ballR = (w * 0.036f) - (bp * w * 0.016f)
               drawCircle(Color.Black.copy(alpha = 0.28f), ballR, Offset(bx + 3f, by + 6f + ballArcLift * 0.35f))
               drawCircle(CrispWhite, ballR, Offset(bx, by))
               drawCircle(Color(0xFF111827), ballR * 0.42f, Offset(bx, by))
 
               // Player Striker Character behind ball (in selectable Naija jersey!)
               drawStrikerCharacter(
-                footAnchor = Offset(w * 0.44f + strikerKickPhase * 12f, h * 0.89f - strikerKickPhase * 10f),
+                footAnchor = Offset(w * 0.43f + strikerKickPhase * 14f * charScale, h * 0.90f - strikerKickPhase * 10f * charScale),
                 jersey = selectedJersey,
                 kickPhase = strikerKickPhase,
+                scale = charScale,
               )
             }
 
@@ -812,45 +815,46 @@ fun PenaltyFootballScreen(
   }
 }
 
-private fun DrawScope.drawKeeperCharacter(center: Offset, leanPx: Float) {
+private fun DrawScope.drawKeeperCharacter(center: Offset, leanPx: Float, scale: Float) {
   // Torso (blue keeper jersey)
   drawRoundRect(
     color = Color(0xFF2563EB),
-    topLeft = Offset(center.x - 18f + leanPx * 0.3f, center.y - 20f),
-    size = Size(36f, 42f),
-    cornerRadius = CornerRadius(10f, 10f),
+    topLeft = Offset(center.x - 18f * scale + leanPx * 0.3f, center.y - 20f * scale),
+    size = Size(36f * scale, 42f * scale),
+    cornerRadius = CornerRadius(10f * scale, 10f * scale),
   )
   // Shorts
-  drawRect(Color(0xFF1E293B), Offset(center.x - 15f, center.y + 18f), Size(30f, 18f))
+  drawRect(Color(0xFF1E293B), Offset(center.x - 15f * scale, center.y + 18f * scale), Size(30f * scale, 18f * scale))
   // Head
-  drawCircle(Color(0xFF6B3E26), 13f, Offset(center.x + leanPx * 0.4f, center.y - 31f))
+  drawCircle(Color(0xFF6B3E26), 13f * scale, Offset(center.x + leanPx * 0.4f, center.y - 31f * scale))
   // Stretched arms + bright gold gloves
-  drawLine(Color(0xFF2563EB), Offset(center.x - 14f, center.y - 10f), Offset(center.x - 42f + leanPx, center.y - 20f), 9f, StrokeCap.Round)
-  drawLine(Color(0xFF2563EB), Offset(center.x + 14f, center.y - 10f), Offset(center.x + 42f + leanPx, center.y - 20f), 9f, StrokeCap.Round)
-  drawCircle(NaijaGold, 9f, Offset(center.x - 44f + leanPx, center.y - 20f))
-  drawCircle(NaijaGold, 9f, Offset(center.x + 44f + leanPx, center.y - 20f))
+  drawLine(Color(0xFF2563EB), Offset(center.x - 14f * scale, center.y - 10f * scale), Offset(center.x - 42f * scale + leanPx, center.y - 20f * scale), 9f * scale, StrokeCap.Round)
+  drawLine(Color(0xFF2563EB), Offset(center.x + 14f * scale, center.y - 10f * scale), Offset(center.x + 42f * scale + leanPx, center.y - 20f * scale), 9f * scale, StrokeCap.Round)
+  drawCircle(NaijaGold, 9f * scale, Offset(center.x - 44f * scale + leanPx, center.y - 20f * scale))
+  drawCircle(NaijaGold, 9f * scale, Offset(center.x + 44f * scale + leanPx, center.y - 20f * scale))
 }
 
 private fun DrawScope.drawStrikerCharacter(
   footAnchor: Offset,
   jersey: JerseyColor,
   kickPhase: Float,
+  scale: Float,
 ) {
   val cx = footAnchor.x
   val cy = footAnchor.y
   // Legs (animated right leg kick swing)
-  drawLine(Color(0xFF6B3E26), Offset(cx - 10f, cy - 16f), Offset(cx - 14f, cy + 16f), 11f, StrokeCap.Round)
-  drawLine(Color(0xFF6B3E26), Offset(cx + 10f, cy - 16f), Offset(cx + 14f + kickPhase * 18f, cy + 14f - kickPhase * 22f), 11f, StrokeCap.Round)
+  drawLine(Color(0xFF6B3E26), Offset(cx - 10f * scale, cy - 16f * scale), Offset(cx - 14f * scale, cy + 16f * scale), 11f * scale, StrokeCap.Round)
+  drawLine(Color(0xFF6B3E26), Offset(cx + 10f * scale, cy - 16f * scale), Offset(cx + (14f + kickPhase * 18f) * scale, cy + (14f - kickPhase * 22f) * scale), 11f * scale, StrokeCap.Round)
   // Shorts
-  drawRoundRect(jersey.secondary, Offset(cx - 22f, cy - 30f), Size(44f, 22f), CornerRadius(6f, 6f))
+  drawRoundRect(jersey.secondary, Offset(cx - 22f * scale, cy - 30f * scale), Size(44f * scale, 22f * scale), CornerRadius(6f * scale, 6f * scale))
   // Jersey body (seen from behind aiming at goal!)
-  drawRoundRect(jersey.primary, Offset(cx - 24f, cy - 72f), Size(48f, 46f), CornerRadius(12f, 12f))
-  drawRoundRect(jersey.secondary.copy(alpha = 0.35f), Offset(cx - 24f, cy - 72f), Size(48f, 46f), CornerRadius(12f, 12f), style = Stroke(width = 2.5f))
-  // White collar stripe
-  drawLine(jersey.secondary, Offset(cx - 18f, cy - 66f), Offset(cx + 18f, cy - 66f), 4f)
+  drawRoundRect(jersey.primary, Offset(cx - 24f * scale, cy - 72f * scale), Size(48f * scale, 46f * scale), CornerRadius(12f * scale, 12f * scale))
+  drawRoundRect(jersey.secondary.copy(alpha = 0.35f), Offset(cx - 24f * scale, cy - 72f * scale), Size(48f * scale, 46f * scale), CornerRadius(12f * scale, 12f * scale), style = Stroke(width = 2.5f * scale))
+  // Collar stripe
+  drawLine(jersey.secondary, Offset(cx - 18f * scale, cy - 66f * scale), Offset(cx + 18f * scale, cy - 66f * scale), 4f * scale)
   // Head (dark hair back view)
-  drawCircle(Color(0xFF1E1B18), 16f, Offset(cx, cy - 88f))
-  // Arms out for balance
-  drawLine(jersey.primary, Offset(cx - 22f, cy - 62f), Offset(cx - 42f, cy - 42f), 10f, StrokeCap.Round)
-  drawLine(jersey.primary, Offset(cx + 22f, cy - 62f), Offset(cx + 42f, cy - 44f - kickPhase * 14f), 10f, StrokeCap.Round)
+  drawCircle(Color(0xFF1E1B18), 16f * scale, Offset(cx, cy - 88f * scale))
+  // Arms out while kicking
+  drawLine(jersey.primary, Offset(cx - 22f * scale, cy - 62f * scale), Offset(cx - 42f * scale, cy - 42f * scale), 10f * scale, StrokeCap.Round)
+  drawLine(jersey.primary, Offset(cx + 22f * scale, cy - 62f * scale), Offset(cx + 42f * scale, cy - (44f + kickPhase * 14f) * scale), 10f * scale, StrokeCap.Round)
 }

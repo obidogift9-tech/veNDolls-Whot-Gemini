@@ -114,6 +114,7 @@ fun NaijaLudoScreen(
   var statusLine by remember { mutableStateOf("Pick your colour & roll 6 to enter the board!") }
   var dailyBonusEarned by remember { mutableIntStateOf(0) }
   var pulsePhase by remember { mutableFloatStateOf(0f) }
+  var matchGeneration by remember { mutableIntStateOf(0) }
 
   val diceSpin = remember { Animatable(0f) }
   val diceScale = remember { Animatable(1f) }
@@ -147,6 +148,7 @@ fun NaijaLudoScreen(
   }
 
   fun resetMatch() {
+    matchGeneration++
     for (i in 0..3) {
       playerTokens[i] = -1
       computerTokens[i] = -1
@@ -179,10 +181,13 @@ fun NaijaLudoScreen(
 
   fun runComputerTurn() {
     if (winnerIsPlayer != null) return
+    val gen = matchGeneration
     scope.launch {
       delay(580L)
+      if (gen != matchGeneration || winnerIsPlayer != null) return@launch
       val rolled = Random.nextInt(1, 7)
       animateDiceRoll(rolled)
+      if (gen != matchGeneration || winnerIsPlayer != null) return@launch
       if (rolled == 6) {
         soundManager.speak("Six don come for computer!")
       }
@@ -301,9 +306,11 @@ fun NaijaLudoScreen(
   fun rollPlayerDice() {
     if (!isPlayerTurn || awaitingMove || isRolling || winnerIsPlayer != null) return
     isRolling = true
+    val gen = matchGeneration
     scope.launch {
       val rolled = Random.nextInt(1, 7)
       animateDiceRoll(rolled)
+      if (gen != matchGeneration || winnerIsPlayer != null) return@launch
       isRolling = false
       val movable = playerTokens.indices.filter { ClassicLudoRules.canMoveToken(playerTokens[it], rolled) }
       if (movable.isEmpty()) {
