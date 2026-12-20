@@ -19,6 +19,115 @@ enum class HairStyle(val label: String) {
   AFRO("Afro"),
   BRAIDS("Braids"),
   DREADS("Locs"),
+  FADE("Clean Fade"),
+}
+
+enum class HustleCharacterPreset(
+  val displayName: String,
+  val subtitle: String,
+  val gender: AvatarGender,
+  val defaultSkin: SkinTone,
+  val defaultHair: HairStyle,
+  val defaultCap: HustleCapStyle,
+  val defaultShirt: HustleShirtStyle,
+  val defaultTrousers: HustleTrouserColor,
+  val defaultShoes: HustleShoeColor,
+  val defaultGlasses: HustleGlassesStyle,
+) {
+  SUIT_BOSS(
+    displayName = "Suit Boss",
+    subtitle = "Black Suit & Gold Trim",
+    gender = AvatarGender.MAN,
+    defaultSkin = SkinTone.COCOA,
+    defaultHair = HairStyle.LOW_CUT,
+    defaultCap = HustleCapStyle.NONE,
+    defaultShirt = HustleShirtStyle.BLACK_SUIT_GOLD,
+    defaultTrousers = HustleTrouserColor.CHARCOAL,
+    defaultShoes = HustleShoeColor.DRESS_BLACK,
+    defaultGlasses = HustleGlassesStyle.NONE,
+  ),
+  STRIPE_LADY(
+    displayName = "Stripe Chic",
+    subtitle = "Black & White Stripes",
+    gender = AvatarGender.WOMAN,
+    defaultSkin = SkinTone.CARAMEL,
+    defaultHair = HairStyle.BRAIDS,
+    defaultCap = HustleCapStyle.NONE,
+    defaultShirt = HustleShirtStyle.BW_STRIPES,
+    defaultTrousers = HustleTrouserColor.BLACK,
+    defaultShoes = HustleShoeColor.WHITE_SNEAKER,
+    defaultGlasses = HustleGlassesStyle.NONE,
+  ),
+  SUNGLASS_GUY(
+    displayName = "Fresh Guy",
+    subtitle = "White Shirt & Shades",
+    gender = AvatarGender.MAN,
+    defaultSkin = SkinTone.CARAMEL,
+    defaultHair = HairStyle.FADE,
+    defaultCap = HustleCapStyle.NONE,
+    defaultShirt = HustleShirtStyle.CRISP_WHITE,
+    defaultTrousers = HustleTrouserColor.BLACK,
+    defaultShoes = HustleShoeColor.WHITE_SNEAKER,
+    defaultGlasses = HustleGlassesStyle.SUNGLASSES,
+  ),
+  DENIM_MAN(
+    displayName = "Denim Oga",
+    subtitle = "Blue Denim Shirt",
+    gender = AvatarGender.MAN,
+    defaultSkin = SkinTone.DEEP,
+    defaultHair = HairStyle.LOW_CUT,
+    defaultCap = HustleCapStyle.NONE,
+    defaultShirt = HustleShirtStyle.DENIM_BLUE,
+    defaultTrousers = HustleTrouserColor.JEANS,
+    defaultShoes = HustleShoeColor.BROWN_LOAFER,
+    defaultGlasses = HustleGlassesStyle.NONE,
+  ),
+}
+
+enum class HustleCapStyle(val label: String, val color: Color) {
+  NONE("No Cap", Color.Transparent),
+  BLACK_CAP("Black Cap", Color(0xFF18181B)),
+  NAIJA_CAP("Green Cap", Color(0xFF15803D)),
+  BEANIE("Beanie", Color(0xFF334155)),
+  GOLD_CAP("Gold Cap", Color(0xFFEAB308)),
+}
+
+enum class HustleShirtStyle(
+  val label: String,
+  val primary: Color,
+  val accent: Color,
+  val isStriped: Boolean = false,
+  val isSuit: Boolean = false,
+) {
+  BLACK_SUIT_GOLD("Black Suit", Color(0xFF18181B), Color(0xFFEAB308), isSuit = true),
+  BW_STRIPES("B&W Stripes", Color(0xFFF8FAFC), Color(0xFF111827), isStriped = true),
+  CRISP_WHITE("White Shirt", Color(0xFFF8FAFC), Color(0xFFCBD5E1)),
+  DENIM_BLUE("Blue Denim", Color(0xFF2563EB), Color(0xFF93C5FD)),
+  NAIJA_GREEN("Naija Green", Color(0xFF15803D), Color(0xFFFFFFFF)),
+  GOLD_NATIVE("Gold Native", Color(0xFFEAB308), Color(0xFF422006)),
+}
+
+enum class HustleTrouserColor(val label: String, val color: Color) {
+  CHARCOAL("Charcoal", Color(0xFF1F2937)),
+  BLACK("Black", Color(0xFF0F172A)),
+  JEANS("Blue Jeans", Color(0xFF1E3A8A)),
+  KHAKI("Khaki", Color(0xFFB45309)),
+  WHITE("White", Color(0xFFE2E8F0)),
+}
+
+enum class HustleShoeColor(val label: String, val color: Color) {
+  DRESS_BLACK("Black Shoe", Color(0xFF111827)),
+  WHITE_SNEAKER("White Kick", Color(0xFFF8FAFC)),
+  RED_KICKS("Red Kick", Color(0xFFDC2626)),
+  BROWN_LOAFER("Loafer", Color(0xFF78350F)),
+  GOLD_SLIDES("Gold Drip", Color(0xFFEAB308)),
+}
+
+enum class HustleGlassesStyle(val label: String) {
+  NONE("None"),
+  SUNGLASSES("Shades"),
+  AVIATORS("Aviators"),
+  GOLD_FRAMES("Gold Frames"),
 }
 
 enum class OutfitColor(val label: String, val hex: Color, val accent: Color) {
@@ -31,12 +140,153 @@ enum class OutfitColor(val label: String, val hex: Color, val accent: Color) {
 }
 
 data class HustleAvatarConfig(
+  val preset: HustleCharacterPreset = HustleCharacterPreset.SUIT_BOSS,
   val gender: AvatarGender = AvatarGender.MAN,
   val skinTone: SkinTone = SkinTone.COCOA,
   val hairStyle: HairStyle = HairStyle.LOW_CUT,
+  val capStyle: HustleCapStyle = HustleCapStyle.NONE,
+  val shirtStyle: HustleShirtStyle = HustleShirtStyle.BLACK_SUIT_GOLD,
+  val trouserColor: HustleTrouserColor = HustleTrouserColor.CHARCOAL,
+  val shoeColor: HustleShoeColor = HustleShoeColor.DRESS_BLACK,
+  val glassesStyle: HustleGlassesStyle = HustleGlassesStyle.NONE,
   val outfitColor: OutfitColor = OutfitColor.GREEN,
   val isConfigured: Boolean = false,
 )
+
+enum class HustleVehicleCategory(val label: String) {
+  ALL("ALL"),
+  BIKE("BIKE"),
+  CAR("CAR"),
+}
+
+enum class HustleVehicleColor(val label: String, val hex: Color) {
+  YELLOW("Danfo Yellow", Color(0xFFFACC15)),
+  RED("Sport Red", Color(0xFFDC2626)),
+  BLACK("Obsidian", Color(0xFF1E293B)),
+  WHITE("Pearl White", Color(0xFFF1F5F9)),
+  GREEN("Emerald", Color(0xFF16A34A)),
+  BLUE("Royal Blue", Color(0xFF2563EB)),
+  ORANGE("Sunset", Color(0xFFEA580C)),
+  PURPLE("Royal", Color(0xFF7E22CE)),
+}
+
+enum class HustleVehicleId(
+  val displayName: String,
+  val category: HustleVehicleCategory,
+  val cost: Int,
+  val maxSpeedStat: Float, // 0..1
+  val seats: Int,
+  val handlingStat: Float, // 0..1
+  val brakingStat: Float, // 0..1
+  val speedBoost: Float,
+  val passengerPay: Int,
+  val defaultColor: HustleVehicleColor,
+) {
+  OKADA(
+    displayName = "Street Okada",
+    category = HustleVehicleCategory.BIKE,
+    cost = 180,
+    maxSpeedStat = 0.56f,
+    seats = 2,
+    handlingStat = 0.90f,
+    brakingStat = 0.72f,
+    speedBoost = 1.45f,
+    passengerPay = 38,
+    defaultColor = HustleVehicleColor.RED,
+  ),
+  DISPATCH_BIKE(
+    displayName = "Dispatch Bike",
+    category = HustleVehicleCategory.BIKE,
+    cost = 420,
+    maxSpeedStat = 0.68f,
+    seats = 2,
+    handlingStat = 0.94f,
+    brakingStat = 0.80f,
+    speedBoost = 1.65f,
+    passengerPay = 58,
+    defaultColor = HustleVehicleColor.ORANGE,
+  ),
+  DANFO(
+    displayName = "Danfo Bus",
+    category = HustleVehicleCategory.CAR,
+    cost = 680,
+    maxSpeedStat = 0.62f,
+    seats = 14,
+    handlingStat = 0.68f,
+    brakingStat = 0.65f,
+    speedBoost = 1.55f,
+    passengerPay = 95,
+    defaultColor = HustleVehicleColor.YELLOW,
+  ),
+  SMALL_CAR(
+    displayName = "City Small Car",
+    category = HustleVehicleCategory.CAR,
+    cost = 950,
+    maxSpeedStat = 0.74f,
+    seats = 4,
+    handlingStat = 0.82f,
+    brakingStat = 0.80f,
+    speedBoost = 1.80f,
+    passengerPay = 82,
+    defaultColor = HustleVehicleColor.WHITE,
+  ),
+  SUV(
+    displayName = "Lagos SUV",
+    category = HustleVehicleCategory.CAR,
+    cost = 1650,
+    maxSpeedStat = 0.84f,
+    seats = 6,
+    handlingStat = 0.85f,
+    brakingStat = 0.88f,
+    speedBoost = 2.00f,
+    passengerPay = 125,
+    defaultColor = HustleVehicleColor.BLACK,
+  ),
+  LUXURY_CAR(
+    displayName = "Luxury Sports Car",
+    category = HustleVehicleCategory.CAR,
+    cost = 2800,
+    maxSpeedStat = 0.98f,
+    seats = 2,
+    handlingStat = 0.96f,
+    brakingStat = 0.95f,
+    speedBoost = 2.35f,
+    passengerPay = 175,
+    defaultColor = HustleVehicleColor.RED,
+  ),
+}
+
+enum class HustleHouseTier(
+  val tier: Int,
+  val displayName: String,
+  val actionVerb: String,
+  val cost: Int,
+  val subtitle: String,
+  val restHp: Int,
+  val restEnergy: Int,
+) {
+  ROOM(1, "Rent Room", "Rent", 120, "Cosy Yaba room • Rest & save coins", 40, 65),
+  FLAT(2, "2-Bed Flat", "Rent", 520, "Surulere flat • Big energy recovery", 65, 85),
+  DUPLEX(3, "Luxury Duplex", "Buy", 1450, "Lekki duplex • Marble lounge & chandelier", 90, 95),
+  MANSION(4, "Island Mansion", "Buy", 3200, "Victoria Island mansion • Millionaire life!", 100, 100),
+}
+
+enum class HustleDistrict(
+  val displayName: String,
+  val unlockLevel: Int,
+  val signShort: String,
+  val skyTint: Color,
+  val missionBonus: Int,
+) {
+  LAGOS_MAINLAND("Lagos Mainland", 1, "Mainland", Color(0xFF0EA5E9), 0),
+  IKEJA("Ikeja", 1, "Ikeja", Color(0xFF0284C7), 15),
+  SURULERE("Surulere", 2, "Surulere", Color(0xFF0369A1), 30),
+  COMPUTER_VILLAGE("Computer Village", 2, "Comp. Village", Color(0xFF1D4ED8), 45),
+  MARKET_DISTRICT("Market District", 3, "Market Dist.", Color(0xFFD97706), 60),
+  VICTORIA_ISLAND("Victoria Island", 4, "Victoria Island", Color(0xFF0F766E), 90),
+  LEKKI("Lekki", 5, "Lekki", Color(0xFF4338CA), 120),
+  RESIDENTIAL_ESTATE("Residential Estate", 6, "Estate", Color(0xFF6D28D9), 160),
+}
 
 enum class CityLocationId(val displayName: String) {
   STREET("Broad Street"),
@@ -93,60 +343,12 @@ enum class HustleProperty(
   val missionCoinBonus: Int,
   val slangOnBuy: String,
 ) {
-  ROOM(
-    title = "Rent Yaba Room",
-    shortName = "Room",
-    subtitle = "Rest here to refill Health & Energy!",
-    cost = 120,
-    xpBonus = 30,
-    missionCoinBonus = 10,
-    slangOnBuy = "Room don secure! No more sleeping outside!",
-  ),
-  SHOP(
-    title = "Corner Shop",
-    shortName = "Shop",
-    subtitle = "+20 coins/mission • Upgradeable stock!",
-    cost = 180,
-    xpBonus = 45,
-    missionCoinBonus = 20,
-    slangOnBuy = "Shop don open! Customers dey queue!",
-  ),
-  BIKE(
-    title = "Dispatch Bike",
-    shortName = "Bike",
-    subtitle = "Faster city speed + delivery bonus!",
-    cost = 420,
-    xpBonus = 75,
-    missionCoinBonus = 32,
-    slangOnBuy = "Okada don land! Sharp sharp delivery!",
-  ),
-  DANFO(
-    title = "Yellow Danfo",
-    shortName = "Danfo",
-    subtitle = "+45 coins on passenger runs!",
-    cost = 680,
-    xpBonus = 100,
-    missionCoinBonus = 45,
-    slangOnBuy = "Hold your change! Yellow Danfo don land!",
-  ),
-  CAR(
-    title = "AC Ride Car",
-    shortName = "Car",
-    subtitle = "+65 coins/mission • VIP Island trips!",
-    cost = 950,
-    xpBonus = 130,
-    missionCoinBonus = 65,
-    slangOnBuy = "Omo! AC motor don enter garage!",
-  ),
-  DUPLEX(
-    title = "Lekki Duplex",
-    shortName = "Duplex",
-    subtitle = "+100 coins/mission • Big Landlord status!",
-    cost = 1800,
-    xpBonus = 220,
-    missionCoinBonus = 100,
-    slangOnBuy = "Naija Millionaire! Duplex don set properly!",
-  ),
+  ROOM("Rent Room", "Room", "Rest here to refill Health & Energy!", 120, 30, 10, "Room don secure!"),
+  SHOP("Mama Shop", "Shop", "+20 coins/mission • Upgrade to Supermarket!", 180, 45, 20, "Shop don open!"),
+  BIKE("Dispatch Bike", "Bike", "Faster city speed + delivery bonus!", 420, 75, 32, "Dispatch Bike don land!"),
+  DANFO("Yellow Danfo", "Danfo", "+45 coins on passenger runs!", 680, 100, 45, "Yellow Danfo don land!"),
+  CAR("City Small Car", "Car", "+65 coins/mission • Smooth rides!", 950, 130, 65, "New car don enter garage!"),
+  DUPLEX("Luxury Duplex", "Duplex", "+100 coins/mission • Landlord life!", 1450, 220, 100, "Duplex don set properly!"),
 }
 
 data class MamaPutMeal(
@@ -169,207 +371,74 @@ object NaijaCityWorld {
   const val WORLD_WIDTH = 1600f
   const val WORLD_HEIGHT = 1220f
 
+  val shopTierNames = listOf(
+    "Corner Kiosk",
+    "Mama Provision Shop",
+    "Neighborhood Mini-Mart",
+    "Lagos Mega Mart",
+    "Grand Supermarket",
+  )
+
+  val furnitureTierNames = listOf(
+    "Basic Room",
+    "Sofa & Ceiling Fan",
+    "Smart TV & AC",
+    "Marble Lounge Set",
+    "Ring Chandelier Suite",
+    "Royal Penthouse Trim",
+  )
+
   val levelNames = listOf(
     "Beginner",
     "Street Hustler",
     "Small Business Owner",
     "Entrepreneur",
     "Business Tycoon",
-    "Naija Millionaire",
+    "Nigerian Millionaire",
   )
 
   fun titleForLevel(level: Int): String {
-    return levelNames.getOrElse((level - 1).coerceAtLeast(0)) { "Naija Millionaire" }
+    return levelNames.getOrElse((level - 1).coerceAtLeast(0)) { "Nigerian Millionaire" }
+  }
+
+  fun shopTierName(level: Int): String {
+    return shopTierNames.getOrElse((level - 1).coerceIn(0, shopTierNames.lastIndex)) { "Grand Supermarket" }
   }
 
   val buildings: List<CityBuilding> = listOf(
-    CityBuilding(
-      id = CityLocationId.MARKET,
-      title = "Balogun Market",
-      subtitle = "Buy & sell goods for quick coins",
-      x = 90f, y = 90f, width = 330f, height = 220f,
-      doorX = 255f, doorY = 338f,
-      roofColor = Color(0xFFB45309),
-      wallColor = Color(0xFFFDE68A),
-      actionLabel = "Enter Market",
-      badgeText = "BUY/SELL",
-    ),
-    CityBuilding(
-      id = CityLocationId.MOTOR_PARK,
-      title = "Motor Park",
-      subtitle = "Danfo & Okada passenger runs",
-      x = 570f, y = 80f, width = 380f, height = 210f,
-      doorX = 760f, doorY = 320f,
-      roofColor = Color(0xFFCA8A04),
-      wallColor = Color(0xFFFEF08A),
-      actionLabel = "Enter Park",
-      badgeText = "DANFO",
-    ),
-    CityBuilding(
-      id = CityLocationId.ESTATE,
-      title = "Lekki Estate",
-      subtitle = "Buy your dream Duplex & rest",
-      x = 1130f, y = 80f, width = 380f, height = 230f,
-      doorX = 1320f, doorY = 340f,
-      roofColor = Color(0xFF0F766E),
-      wallColor = Color(0xFFCCFBF1),
-      actionLabel = "Visit Estate",
-      badgeText = "DUPLEX",
-    ),
-    CityBuilding(
-      id = CityLocationId.MAMA_PUT,
-      title = "Mama Put",
-      subtitle = "Hot Jollof, Amala & energy",
-      x = 90f, y = 460f, width = 270f, height = 190f,
-      doorX = 225f, doorY = 678f,
-      roofColor = Color(0xFFDC2626),
-      wallColor = Color(0xFFFECACA),
-      actionLabel = "Eat Food",
-      badgeText = "ENERGY",
-    ),
-    CityBuilding(
-      id = CityLocationId.SHOP,
-      title = "My Hustle Shop",
-      subtitle = "Open, upgrade & run business",
-      x = 590f, y = 465f, width = 290f, height = 185f,
-      doorX = 735f, doorY = 678f,
-      roofColor = Color(0xFF6D28D9),
-      wallColor = Color(0xFFDDD6FE),
-      actionLabel = "Open Shop",
-      badgeText = "BUSINESS",
-    ),
-    CityBuilding(
-      id = CityLocationId.FUEL_STATION,
-      title = "Fuel Station",
-      subtitle = "Fuel Bike/Danfo & quick help job",
-      x = 1150f, y = 465f, width = 350f, height = 185f,
-      doorX = 1325f, doorY = 678f,
-      roofColor = Color(0xFF15803D),
-      wallColor = Color(0xFFDCFCE7),
-      actionLabel = "Fuel Spot",
-      badgeText = "SERVICE",
-    ),
-    CityBuilding(
-      id = CityLocationId.HOUSES,
-      title = "Yaba Houses",
-      subtitle = "Rent room, buy rides & rest",
-      x = 90f, y = 840f, width = 340f, height = 220f,
-      doorX = 260f, doorY = 815f,
-      roofColor = Color(0xFF1D4ED8),
-      wallColor = Color(0xFFDBEAFE),
-      actionLabel = "Home & Rides",
-      badgeText = "HOME",
-    ),
-    CityBuilding(
-      id = CityLocationId.STREET,
-      title = "Broad Street",
-      subtitle = "Meet customers & start hustles",
-      x = 590f, y = 850f, width = 300f, height = 190f,
-      doorX = 740f, doorY = 825f,
-      roofColor = Color(0xFF475569),
-      wallColor = Color(0xFFE2E8F0),
-      actionLabel = "Street Jobs",
-      badgeText = "JOBS",
-    ),
-    CityBuilding(
-      id = CityLocationId.BEACH,
-      title = "Beach Side",
-      subtitle = "Relax, boost Health & help tourists",
-      x = 1090f, y = 830f, width = 440f, height = 290f,
-      doorX = 1230f, doorY = 810f,
-      roofColor = Color(0xFF0284C7),
-      wallColor = Color(0xFFFDE68A),
-      actionLabel = "Beach Chill",
-      badgeText = "BEACH",
-    ),
+    CityBuilding(CityLocationId.MARKET, "Main Market", "Buy & sell goods", 90f, 90f, 330f, 220f, 255f, 338f, Color(0xFFB45309), Color(0xFFFDE68A), "Buy/Sell", "MARKET"),
+    CityBuilding(CityLocationId.MOTOR_PARK, "Motor Park", "Danfo & Okada runs", 570f, 80f, 380f, 210f, 760f, 320f, Color(0xFFCA8A04), Color(0xFFFEF08A), "Vehicles", "DANFO"),
+    CityBuilding(CityLocationId.ESTATE, "Victoria Island", "Luxury Duplex & Mansion", 1130f, 80f, 380f, 230f, 1320f, 340f, Color(0xFF0F766E), Color(0xFFCCFBF1), "Houses", "DUPLEX"),
+    CityBuilding(CityLocationId.MAMA_PUT, "Mama Put", "Hot food & energy", 90f, 460f, 270f, 190f, 225f, 678f, Color(0xFFDC2626), Color(0xFFFECACA), "Eat Food", "ENERGY"),
+    CityBuilding(CityLocationId.SHOP, "Mama Shop", "Stock, sell & upgrade", 590f, 465f, 290f, 185f, 735f, 678f, Color(0xFF6D28D9), Color(0xFFDDD6FE), "Business", "SHOP"),
+    CityBuilding(CityLocationId.FUEL_STATION, "Fuel Station", "Jobs & quick service", 1150f, 465f, 350f, 185f, 1325f, 678f, Color(0xFF15803D), Color(0xFFDCFCE7), "Work", "SERVICE"),
+    CityBuilding(CityLocationId.HOUSES, "Yaba Houses", "Rent room & upgrade", 90f, 840f, 340f, 220f, 260f, 815f, Color(0xFF1D4ED8), Color(0xFFDBEAFE), "House", "HOME"),
+    CityBuilding(CityLocationId.STREET, "Ikeja Plaza", "Street deals & jobs", 590f, 850f, 300f, 190f, 740f, 825f, Color(0xFF475569), Color(0xFFE2E8F0), "Jobs", "JOBS"),
+    CityBuilding(CityLocationId.BEACH, "Lekki Beach", "Rest & guide visitors", 1090f, 830f, 440f, 290f, 1230f, 810f, Color(0xFF0284C7), Color(0xFFFDE68A), "Chill", "BEACH"),
   )
 
   val meals = listOf(
-    MamaPutMeal("Smoky Jollof + Chicken", "Sweet Jollof! Energy full!", 18, 42, 16),
-    MamaPutMeal("Amala & Ewedu", "Gbegiri slap! Belle full well!", 22, 55, 22),
-    MamaPutMeal("Meat Pie + Cold Drink", "Quick sharp energy boost!", 10, 26, 8),
+    MamaPutMeal("Smoky Jollof & Chicken", "Sweet Jollof! Energy full!", 20, 42, 16),
+    MamaPutMeal("Amala & Ewedu", "Belle full well well!", 25, 55, 22),
+    MamaPutMeal("Meat Pie & Drink", "Sharp quick energy boost!", 12, 26, 8),
   )
 
   val marketGoods = listOf(
-    MarketGood("Plantain Basket", cost = 20, sellValue = 48, xpGain = 22, energyCost = 10),
-    MarketGood("Ankara Fabric Bundle", cost = 45, sellValue = 98, xpGain = 34, energyCost = 14),
-    MarketGood("Phone Accessories", cost = 70, sellValue = 152, xpGain = 48, energyCost = 18),
+    MarketGood("Plantain Basket", 20, 50, 22, 10),
+    MarketGood("Ankara Fabric", 45, 105, 34, 14),
+    MarketGood("Phone Accessories", 75, 165, 48, 18),
   )
 
   val missionPool = listOf(
-    HustleMission(
-      id = "del_market_shop",
-      type = HustleMissionType.DELIVER_GOODS,
-      title = "Deliver Goods",
-      instruction = "Go to Balogun Market & deliver goods!",
-      targetLocation = CityLocationId.MARKET,
-      coinReward = 65,
-      xpReward = 38,
-      energyCost = 14,
-    ),
-    HustleMission(
-      id = "pax_motor_park",
-      type = HustleMissionType.TRANSPORT_PASSENGER,
-      title = "Carry Passenger",
-      instruction = "Head to Motor Park to carry passengers!",
-      targetLocation = CityLocationId.MOTOR_PARK,
-      coinReward = 80,
-      xpReward = 45,
-      energyCost = 16,
-    ),
-    HustleMission(
-      id = "sell_shop",
-      type = HustleMissionType.SELL_MARKET,
-      title = "Sell at Shop",
-      instruction = "Run your Hustle Shop & serve customers!",
-      targetLocation = CityLocationId.SHOP,
-      coinReward = 70,
-      xpReward = 42,
-      energyCost = 14,
-    ),
-    HustleMission(
-      id = "help_fuel",
-      type = HustleMissionType.HELP_PERSON,
-      title = "Help at Fuel Station",
-      instruction = "Help attendant at Fuel Station!",
-      targetLocation = CityLocationId.FUEL_STATION,
-      coinReward = 60,
-      xpReward = 35,
-      energyCost = 12,
-    ),
-    HustleMission(
-      id = "help_beach",
-      type = HustleMissionType.HELP_PERSON,
-      title = "Guide Beach Guest",
-      instruction = "Go to Beach Side & help a visitor!",
-      targetLocation = CityLocationId.BEACH,
-      coinReward = 75,
-      xpReward = 40,
-      energyCost = 10,
-    ),
-    HustleMission(
-      id = "deliver_estate",
-      type = HustleMissionType.DELIVER_GOODS,
-      title = "VIP Estate Delivery",
-      instruction = "Deliver parcel to Lekki Estate!",
-      targetLocation = CityLocationId.ESTATE,
-      coinReward = 95,
-      xpReward = 55,
-      energyCost = 18,
-    ),
-    HustleMission(
-      id = "street_hustle",
-      type = HustleMissionType.SELL_MARKET,
-      title = "Broad Street Sale",
-      instruction = "Close a quick deal on Broad Street!",
-      targetLocation = CityLocationId.STREET,
-      coinReward = 55,
-      xpReward = 32,
-      energyCost = 12,
-    ),
+    HustleMission("del_market", HustleMissionType.DELIVER_GOODS, "Deliver Goods", "Deliver goods to the market trader.", CityLocationId.MARKET, 250, 55, 12),
+    HustleMission("pax_park", HustleMissionType.TRANSPORT_PASSENGER, "Carry Passenger", "Pick up passengers at Motor Park.", CityLocationId.MOTOR_PARK, 180, 48, 14),
+    HustleMission("sell_shop", HustleMissionType.SELL_MARKET, "Run Mama Shop", "Sell stock to customers at your shop.", CityLocationId.SHOP, 190, 50, 12),
+    HustleMission("help_vi", HustleMissionType.HELP_PERSON, "Victoria Island Trip", "Complete delivery in Victoria Island.", CityLocationId.ESTATE, 280, 62, 15),
+    HustleMission("job_ikeja", HustleMissionType.DELIVER_GOODS, "Tech Parcel Job", "Deliver parcel near Computer Village.", CityLocationId.STREET, 160, 45, 10),
+    HustleMission("help_beach", HustleMissionType.HELP_PERSON, "Guide Tourist", "Help a visitor along Lekki Beach.", CityLocationId.BEACH, 200, 48, 10),
   )
 
-  fun findNearestInteractable(px: Float, py: Float, maxDistance: Float = 120f): CityBuilding? {
+  fun findNearestInteractable(px: Float, py: Float, maxDistance: Float = 128f): CityBuilding? {
     return buildings.minByOrNull { b ->
       val dx = px - b.doorX
       val dy = py - b.doorY

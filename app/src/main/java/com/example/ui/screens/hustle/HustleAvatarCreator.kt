@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,22 +18,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Hiking
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.RemoveRedEye
+import androidx.compose.material.icons.filled.RollerShades
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,274 +45,397 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.model.AvatarGender
 import com.example.model.HairStyle
 import com.example.model.HustleAvatarConfig
-import com.example.model.OutfitColor
+import com.example.model.HustleCapStyle
+import com.example.model.HustleCharacterPreset
+import com.example.model.HustleGlassesStyle
+import com.example.model.HustleShirtStyle
+import com.example.model.HustleShoeColor
+import com.example.model.HustleTrouserColor
 import com.example.model.SkinTone
 import com.example.ui.theme.CrispWhite
-import com.example.ui.theme.EmeraldFeltDark
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.NaijaGold
-import com.example.ui.theme.NaijaGoldSoft
 import com.example.ui.theme.RoyalPurple
-import com.example.ui.theme.RoyalPurpleDeep
+
+private enum class WardrobeSlot(val label: String, val icon: ImageVector) {
+  CAP("Cap", Icons.Default.Face),
+  SHIRT("Shirt", Icons.Default.Checkroom),
+  TROUSERS("Trousers", Icons.Default.Person),
+  SHOES("Shoes", Icons.Default.Hiking),
+  HAIR("Hairstyle", Icons.Default.Palette),
+  GLASSES("Glasses", Icons.Default.RollerShades),
+  SKIN("Skin Tone", Icons.Default.RemoveRedEye),
+}
 
 @Composable
 fun HustleAvatarCreatorOverlay(
   initialConfig: HustleAvatarConfig,
-  onSaveAndStart: (HustleAvatarConfig) -> Unit,
+  coins: Int,
+  onSaveAvatar: (HustleAvatarConfig) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  var gender by remember(initialConfig) { mutableStateOf(initialConfig.gender) }
-  var skinTone by remember(initialConfig) { mutableStateOf(initialConfig.skinTone) }
-  var hairStyle by remember(initialConfig) { mutableStateOf(initialConfig.hairStyle) }
-  var outfitColor by remember(initialConfig) { mutableStateOf(initialConfig.outfitColor) }
+  var config by remember(initialConfig) { mutableStateOf(initialConfig) }
+  var selectedSlot by remember { mutableStateOf(WardrobeSlot.SHIRT) }
 
-  val current = HustleAvatarConfig(
-    gender = gender,
-    skinTone = skinTone,
-    hairStyle = hairStyle,
-    outfitColor = outfitColor,
-    isConfigured = true,
-  )
+  Box(modifier = modifier.fillMaxSize()) {
+    // Softly blurred warm studio room backdrop inspired by Picture #2 (masks any baked logos/text)
+    Image(
+      painter = painterResource(id = R.drawable.img_hustle_wardrobe_bg),
+      contentDescription = "Wardrobe Studio Backdrop",
+      contentScale = ContentScale.Crop,
+      modifier = Modifier
+        .fillMaxSize()
+        .blur(24.dp),
+    )
+    // Studio lighting veil ensuring zero third-party logos/names show
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(
+          Brush.verticalGradient(
+            colorStops = arrayOf(
+              0.0f to Color(0xECDFDAD3),
+              0.25f to Color(0xC8D6CFC7),
+              0.72f to Color(0xC8C8BFB5),
+              1.0f to Color(0xF5B5ACA2),
+            )
+          )
+        )
+    )
 
-  Column(
-    modifier = modifier
-      .fillMaxSize()
-      .verticalScroll(rememberScrollState())
-      .padding(14.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
     Column(
       modifier = Modifier
-        .fillMaxWidth()
-        .widthIn(max = 560.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+        .fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp, vertical = 10.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      // Hero Banner with real Lagos hustle artwork
-      Box(
+      // Clean veNDolls Header + 4 Character Presets
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column {
+          Text(
+            text = "WARDROBE STUDIO",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.sp,
+            color = Color(0xFF18181B),
+          )
+          Text(
+            text = "Pick your Naija character & outfit",
+            fontSize = 12.sp,
+            color = Color(0xFF44403C),
+          )
+        }
+        Surface(
+          color = Color(0xFF18181B),
+          shape = RoundedCornerShape(99.dp),
+          border = BorderStroke(1.5.dp, NaijaGold),
+        ) {
+          Text(
+            text = "$coins Coins",
+            color = NaijaGold,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Black,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+          )
+        }
+      }
+
+      // 4 Character Presets (big, spaced, easy to tap)
+      Row(
         modifier = Modifier
           .fillMaxWidth()
-          .height(128.dp)
-          .clip(RoundedCornerShape(18.dp))
-          .border(1.5.dp, NaijaGold.copy(alpha = 0.7f), RoundedCornerShape(18.dp)),
+          .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Image(
-          painter = painterResource(id = R.drawable.img_naija_hustle_1797750235041),
-          contentDescription = "Naija Hustle Life City",
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize(),
-        )
+        HustleCharacterPreset.entries.forEach { preset ->
+          val active = config.preset == preset
+          Surface(
+            color = if (active) Color(0xFF18181B) else Color.White.copy(alpha = 0.88f),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(
+              width = if (active) 2.5.dp else 1.2.dp,
+              color = if (active) NaijaGold else Color(0xFF78716C),
+            ),
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .clickable {
+                config = HustleAvatarConfig(
+                  preset = preset,
+                  gender = preset.gender,
+                  skinTone = preset.defaultSkin,
+                  hairStyle = preset.defaultHair,
+                  capStyle = preset.defaultCap,
+                  shirtStyle = preset.defaultShirt,
+                  trouserColor = preset.defaultTrousers,
+                  shoeColor = preset.defaultShoes,
+                  glassesStyle = preset.defaultGlasses,
+                  isConfigured = true,
+                )
+              },
+          ) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)) {
+              Text(
+                text = preset.displayName,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (active) NaijaGold else Color(0xFF18181B),
+                maxLines = 1,
+              )
+              Text(
+                text = preset.subtitle,
+                fontSize = 10.sp,
+                color = if (active) Color(0xFFE5E7EB) else Color(0xFF57534E),
+                maxLines = 1,
+              )
+            }
+          }
+        }
+      }
+
+      // Landscape Wardrobe Stage: Left Slots | Big Character Center | Right Slots
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(216.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        // Left Column: Cap, Shirt, Trousers, Shoes
+        Column(
+          modifier = Modifier.width(126.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          listOf(WardrobeSlot.CAP, WardrobeSlot.SHIRT, WardrobeSlot.TROUSERS, WardrobeSlot.SHOES).forEach { slot ->
+            WardrobeSlotTile(
+              slot = slot,
+              valuePreview = slotValueLabel(config, slot),
+              selected = selectedSlot == slot,
+              onClick = { selectedSlot = slot },
+            )
+          }
+        }
+
+        // Big Center Character Preview
         Box(
           modifier = Modifier
-            .fillMaxSize()
-            .background(
-              Brush.verticalGradient(
-                listOf(Color.Black.copy(alpha = 0.25f), RoyalPurpleDeep.copy(alpha = 0.88f)),
-              ),
-            ),
-        )
-        Column(
-          modifier = Modifier
-            .align(Alignment.BottomStart)
-            .padding(14.dp),
+            .weight(1f)
+            .height(216.dp),
+          contentAlignment = Alignment.Center,
         ) {
-          Text(
-            text = "CREATE YOUR HUSTLER",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Black,
-            color = NaijaGold,
-          )
-          Text(
-            text = "Walk the city, run missions & become Naija Millionaire!",
-            style = MaterialTheme.typography.bodySmall,
-            color = CrispWhite,
-          )
+          Canvas(modifier = Modifier.fillMaxSize()) {
+            drawHustleCharacterFront(
+              cx = size.width * 0.5f,
+              feetY = size.height * 0.94f,
+              scaleHeight = size.height * 0.90f,
+              avatar = config,
+              walkPhase = 0f,
+              showShadow = true,
+            )
+          }
         }
-      }
 
-      // Live Avatar Preview
-      Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = RoyalPurple,
-        border = BorderStroke(1.5.dp, NaijaGold.copy(alpha = 0.45f)),
-      ) {
+        // Right Column: Hairstyle, Glasses, Skin Tone + Profile Badge
         Column(
-          modifier = Modifier.padding(14.dp),
+          modifier = Modifier.width(126.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          Box(
-            modifier = Modifier
-              .size(116.dp)
-              .clip(CircleShape)
-              .background(
-                Brush.radialGradient(
-                  listOf(Color(0xFF34D399).copy(alpha = 0.35f), EmeraldFeltDark),
-                ),
-              )
-              .border(2.dp, NaijaGold, CircleShape),
-            contentAlignment = Alignment.Center,
-          ) {
-            Canvas(modifier = Modifier.size(96.dp)) {
-              drawAvatarPortrait(current)
-            }
+          listOf(WardrobeSlot.HAIR, WardrobeSlot.GLASSES, WardrobeSlot.SKIN).forEach { slot ->
+            WardrobeSlotTile(
+              slot = slot,
+              valuePreview = slotValueLabel(config, slot),
+              selected = selectedSlot == slot,
+              onClick = { selectedSlot = slot },
+            )
           }
-          Spacer(modifier = Modifier.height(6.dp))
-          Text(
-            text = "${gender.label} • ${hairStyle.label} • ${outfitColor.label}",
-            style = MaterialTheme.typography.labelMedium,
-            color = NaijaGoldSoft,
-            fontWeight = FontWeight.Bold,
+          HustleProfileFacePortrait(
+            avatar = config,
+            modifier = Modifier.size(48.dp),
           )
         }
       }
 
-      // Gender Selection
-      SelectorCard(title = "CHARACTER") {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          AvatarGender.entries.forEach { g ->
-            FilterChip(
-              selected = gender == g,
-              onClick = { gender = g },
-              label = { Text(g.label, fontWeight = FontWeight.Bold) },
-              modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .testTag("avatar_gender_${g.name.lowercase()}"),
-              colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = NaijaGold,
-                selectedLabelColor = RoyalPurpleDeep,
-                containerColor = EmeraldFeltDark,
-                labelColor = CrispWhite,
-              ),
-            )
-          }
-        }
-      }
-
-      // Skin Tone
-      SelectorCard(title = "SKIN TONE") {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          SkinTone.entries.forEach { tone ->
-            val selected = skinTone == tone
-            Box(
-              modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(tone.hex)
-                .border(
-                  width = if (selected) 3.dp else 1.5.dp,
-                  color = if (selected) NaijaGold else CrispWhite.copy(alpha = 0.45f),
-                  shape = CircleShape,
-                )
-                .clickable { skinTone = tone }
-                .testTag("avatar_skin_${tone.name.lowercase()}"),
-              contentAlignment = Alignment.Center,
-            ) {
-              if (selected) {
-                Icon(Icons.Filled.Check, contentDescription = tone.label, tint = NaijaGold, modifier = Modifier.size(20.dp))
-              }
-            }
-          }
-        }
-      }
-
-      // Hairstyle
-      SelectorCard(title = "HAIRSTYLE") {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          HairStyle.entries.forEach { style ->
-            FilterChip(
-              selected = hairStyle == style,
-              onClick = { hairStyle = style },
-              label = { Text(style.label, fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.Bold) },
-              modifier = Modifier
-                .weight(1f)
-                .height(48.dp),
-              colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = NaijaGold,
-                selectedLabelColor = RoyalPurpleDeep,
-                containerColor = EmeraldFeltDark,
-                labelColor = CrispWhite,
-              ),
-            )
-          }
-        }
-      }
-
-      // Outfit Color
-      SelectorCard(title = "OUTFIT COLOUR") {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          OutfitColor.entries.forEach { outfit ->
-            val selected = outfitColor == outfit
-            Box(
-              modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(outfit.hex)
-                .border(
-                  width = if (selected) 3.dp else 1.5.dp,
-                  color = if (selected) NaijaGold else CrispWhite.copy(alpha = 0.5f),
-                  shape = CircleShape,
-                )
-                .clickable { outfitColor = outfit },
-              contentAlignment = Alignment.Center,
-            ) {
-              if (selected) {
-                Icon(
-                  Icons.Filled.Check,
-                  contentDescription = outfit.label,
-                  tint = if (outfit == OutfitColor.GOLD) RoyalPurpleDeep else CrispWhite,
-                  modifier = Modifier.size(20.dp),
-                )
-              }
-            }
-          }
-        }
-      }
-
-      Button(
-        onClick = { onSaveAndStart(current) },
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(54.dp)
-          .testTag("hustle_start_city_button"),
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(
-          containerColor = NaijaGold,
-          contentColor = RoyalPurpleDeep,
-        ),
+      // Big Options Tray + Save & Enter Lagos City CTA
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(24.dp))
-        Spacer(modifier = Modifier.width(6.dp))
+        Surface(
+          color = Color(0xEE18181B),
+          shape = RoundedCornerShape(16.dp),
+          border = BorderStroke(1.5.dp, NaijaGold.copy(alpha = 0.65f)),
+          modifier = Modifier.weight(1f),
+        ) {
+          Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = "CHOOSE ${selectedSlot.label.uppercase()}",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Black,
+              letterSpacing = 0.8.sp,
+              color = NaijaGold,
+            )
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              when (selectedSlot) {
+                WardrobeSlot.CAP -> HustleCapStyle.entries.forEach { cap ->
+                  OptionChip(
+                    label = cap.label,
+                    swatch = if (cap == HustleCapStyle.NONE) null else cap.color,
+                    selected = config.capStyle == cap,
+                    onClick = { config = config.copy(capStyle = cap) },
+                  )
+                }
+                WardrobeSlot.SHIRT -> HustleShirtStyle.entries.forEach { shirt ->
+                  OptionChip(
+                    label = shirt.label,
+                    swatch = shirt.primary,
+                    selected = config.shirtStyle == shirt,
+                    onClick = { config = config.copy(shirtStyle = shirt) },
+                  )
+                }
+                WardrobeSlot.TROUSERS -> HustleTrouserColor.entries.forEach { trousers ->
+                  OptionChip(
+                    label = trousers.label,
+                    swatch = trousers.color,
+                    selected = config.trouserColor == trousers,
+                    onClick = { config = config.copy(trouserColor = trousers) },
+                  )
+                }
+                WardrobeSlot.SHOES -> HustleShoeColor.entries.forEach { shoes ->
+                  OptionChip(
+                    label = shoes.label,
+                    swatch = shoes.color,
+                    selected = config.shoeColor == shoes,
+                    onClick = { config = config.copy(shoeColor = shoes) },
+                  )
+                }
+                WardrobeSlot.HAIR -> HairStyle.entries.forEach { hair ->
+                  OptionChip(
+                    label = hair.label,
+                    swatch = null,
+                    selected = config.hairStyle == hair,
+                    onClick = { config = config.copy(hairStyle = hair) },
+                  )
+                }
+                WardrobeSlot.GLASSES -> HustleGlassesStyle.entries.forEach { glasses ->
+                  OptionChip(
+                    label = glasses.label,
+                    swatch = null,
+                    selected = config.glassesStyle == glasses,
+                    onClick = { config = config.copy(glassesStyle = glasses) },
+                  )
+                }
+                WardrobeSlot.SKIN -> SkinTone.entries.forEach { tone ->
+                  OptionChip(
+                    label = tone.label,
+                    swatch = tone.hex,
+                    selected = config.skinTone == tone,
+                    onClick = { config = config.copy(skinTone = tone) },
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        Button(
+          onClick = { onSaveAvatar(config.copy(isConfigured = true)) },
+          colors = ButtonDefaults.buttonColors(
+            containerColor = RoyalPurple,
+            contentColor = CrispWhite,
+          ),
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier
+            .height(64.dp)
+            .testTag("hustle_start_city_button"),
+        ) {
+          Icon(Icons.Default.Save, contentDescription = null, tint = NaijaGold)
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Save & Enter\nLagos City",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Black,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun WardrobeSlotTile(
+  slot: WardrobeSlot,
+  valuePreview: String,
+  selected: Boolean,
+  onClick: () -> Unit,
+) {
+  Surface(
+    color = if (selected) Color(0xFF18181B) else Color.White.copy(alpha = 0.88f),
+    shape = RoundedCornerShape(12.dp),
+    border = BorderStroke(
+      width = if (selected) 2.dp else 1.dp,
+      color = if (selected) NaijaGold else Color(0xFF78716C),
+    ),
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(48.dp)
+      .clickable(onClick = onClick),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+        imageVector = slot.icon,
+        contentDescription = slot.label,
+        tint = if (selected) NaijaGold else Color(0xFF27272A),
+        modifier = Modifier.size(18.dp),
+      )
+      Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = "ENTER NAIJA CITY",
-          fontWeight = FontWeight.Black,
-          fontSize = 17.sp,
+          text = slot.label,
+          fontSize = 11.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = if (selected) CrispWhite else Color(0xFF18181B),
+          maxLines = 1,
+        )
+        Text(
+          text = valuePreview,
+          fontSize = 9.sp,
+          color = if (selected) NaijaGold else Color(0xFF57534E),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
@@ -315,111 +443,53 @@ fun HustleAvatarCreatorOverlay(
 }
 
 @Composable
-private fun SelectorCard(
-  title: String,
-  content: @Composable () -> Unit,
+private fun OptionChip(
+  label: String,
+  swatch: Color?,
+  selected: Boolean,
+  onClick: () -> Unit,
 ) {
   Surface(
-    modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(14.dp),
-    color = RoyalPurple.copy(alpha = 0.92f),
-    border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.35f)),
+    color = if (selected) NaijaGold else Color(0xFF27272A),
+    shape = RoundedCornerShape(12.dp),
+    border = BorderStroke(1.dp, if (selected) Color.White else Color(0xFF52525B)),
+    modifier = Modifier
+      .minimumInteractiveComponentSize()
+      .clickable(onClick = onClick),
   ) {
-    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      if (swatch != null) {
+        Box(
+          modifier = Modifier
+            .size(15.dp)
+            .clip(CircleShape)
+            .background(swatch)
+            .border(1.dp, Color.White, CircleShape)
+        )
+      }
       Text(
-        text = title,
-        style = MaterialTheme.typography.labelMedium,
-        color = NaijaGold,
-        fontWeight = FontWeight.ExtraBold,
+        text = label,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = if (selected) Color(0xFF18181B) else CrispWhite,
       )
-      content()
+      if (selected) {
+        Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF18181B), modifier = Modifier.size(15.dp))
+      }
     }
   }
 }
 
-private fun DrawScope.drawAvatarPortrait(config: HustleAvatarConfig) {
-  val cx = size.width / 2f
-  val cy = size.height / 2f
-  val headR = size.minDimension * 0.23f
-
-  // Shoulders / Shirt
-  val shoulderW = if (config.gender == AvatarGender.MAN) size.width * 0.62f else size.width * 0.54f
-  drawRoundRect(
-    color = config.outfitColor.hex,
-    topLeft = Offset(cx - shoulderW / 2f, cy + headR * 0.45f),
-    size = androidx.compose.ui.geometry.Size(shoulderW, size.height * 0.36f),
-    cornerRadius = androidx.compose.ui.geometry.CornerRadius(24f, 24f),
-  )
-  // Collar accent
-  drawCircle(
-    color = config.outfitColor.accent,
-    radius = headR * 0.42f,
-    center = Offset(cx, cy + headR * 0.62f),
-  )
-  // Neck
-  drawRect(
-    color = config.skinTone.hex,
-    topLeft = Offset(cx - headR * 0.28f, cy + headR * 0.15f),
-    size = androidx.compose.ui.geometry.Size(headR * 0.56f, headR * 0.55f),
-  )
-  // Hair behind for Braids/Locs
-  if (config.hairStyle == HairStyle.BRAIDS || config.hairStyle == HairStyle.DREADS) {
-    val count = if (config.hairStyle == HairStyle.BRAIDS) 5 else 6
-    for (i in 0 until count) {
-      val offX = (i - (count - 1) / 2f) * (headR * 0.42f)
-      drawLine(
-        color = Color(0xFF18181B),
-        start = Offset(cx + offX, cy - headR * 0.85f),
-        end = Offset(cx + offX * 1.15f, cy + headR * 0.85f),
-        strokeWidth = if (config.hairStyle == HairStyle.DREADS) 9f else 7f,
-      )
-    }
-  }
-  // Head
-  drawCircle(
-    color = config.skinTone.hex,
-    radius = headR,
-    center = Offset(cx, cy - headR * 0.25f),
-  )
-  // Hair top
-  val hairColor = Color(0xFF18181B)
-  when (config.hairStyle) {
-    HairStyle.LOW_CUT -> {
-      drawArc(
-        color = hairColor,
-        startAngle = 180f,
-        sweepAngle = 180f,
-        useCenter = true,
-        topLeft = Offset(cx - headR, cy - headR * 1.28f),
-        size = androidx.compose.ui.geometry.Size(headR * 2f, headR * 1.3f),
-      )
-    }
-    HairStyle.AFRO -> {
-      drawCircle(color = hairColor, radius = headR * 1.18f, center = Offset(cx, cy - headR * 0.72f))
-      // Redraw face lower so afro frames nicely
-      drawCircle(color = config.skinTone.hex, radius = headR * 0.92f, center = Offset(cx, cy - headR * 0.2f))
-    }
-    HairStyle.BRAIDS, HairStyle.DREADS -> {
-      drawArc(
-        color = hairColor,
-        startAngle = 175f,
-        sweepAngle = 190f,
-        useCenter = true,
-        topLeft = Offset(cx - headR * 1.05f, cy - headR * 1.32f),
-        size = androidx.compose.ui.geometry.Size(headR * 2.1f, headR * 1.25f),
-      )
-    }
-  }
-  // Eyes & smile
-  drawCircle(color = Color(0xFF111827), radius = 4.5f, center = Offset(cx - headR * 0.34f, cy - headR * 0.30f))
-  drawCircle(color = Color(0xFF111827), radius = 4.5f, center = Offset(cx + headR * 0.34f, cy - headR * 0.30f))
-  drawArc(
-    color = CrispWhite,
-    startAngle = 15f,
-    sweepAngle = 150f,
-    useCenter = false,
-    topLeft = Offset(cx - headR * 0.32f, cy - headR * 0.12f),
-    size = androidx.compose.ui.geometry.Size(headR * 0.64f, headR * 0.38f),
-    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f),
-  )
+private fun slotValueLabel(config: HustleAvatarConfig, slot: WardrobeSlot): String = when (slot) {
+  WardrobeSlot.CAP -> config.capStyle.label
+  WardrobeSlot.SHIRT -> config.shirtStyle.label
+  WardrobeSlot.TROUSERS -> config.trouserColor.label
+  WardrobeSlot.SHOES -> config.shoeColor.label
+  WardrobeSlot.HAIR -> config.hairStyle.label
+  WardrobeSlot.GLASSES -> config.glassesStyle.label
+  WardrobeSlot.SKIN -> config.skinTone.label
 }

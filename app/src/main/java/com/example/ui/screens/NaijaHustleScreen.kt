@@ -1,10 +1,16 @@
 package com.example.ui.screens
 
+import android.content.pm.ActivityInfo
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,28 +24,31 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Stars
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,9 +58,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,35 +70,52 @@ import com.example.ads.WhotAdManager
 import com.example.ads.findActivity
 import com.example.audio.WhotSoundManager
 import com.example.data.PlayerStatsRepository
-import com.example.model.CityBuilding
 import com.example.model.HubStats
-import com.example.model.HustleContent
+import com.example.model.HustleAvatarConfig
+import com.example.model.HustleCharacterPreset
+import com.example.model.HustleDistrict
+import com.example.model.HustleHouseTier
 import com.example.model.HustleMission
-import com.example.model.HustleProperty
+import com.example.model.HustleVehicleColor
+import com.example.model.HustleVehicleId
+import com.example.model.MarketGood
 import com.example.model.NaijaCityWorld
-import com.example.ui.components.NaijaFeltBackdrop
 import com.example.ui.components.SoundToggleIconButton
 import com.example.ui.components.VendollsTopBar
-import com.example.ui.screens.hustle.CityNpc
 import com.example.ui.screens.hustle.HustleAvatarCreatorOverlay
+import com.example.ui.screens.hustle.HustleBusinessScreen
 import com.example.ui.screens.hustle.HustleCityCanvas
-import com.example.ui.screens.hustle.HustleCityMapDialog
-import com.example.ui.screens.hustle.HustleInsideLocationDialog
+import com.example.ui.screens.hustle.HustleDistrictsMapDialog
+import com.example.ui.screens.hustle.HustleHouseScreen
+import com.example.ui.screens.hustle.HustleMarketBuySellDialog
+import com.example.ui.screens.hustle.HustleMiniMap
+import com.example.ui.screens.hustle.HustleMissionsDialog
+import com.example.ui.screens.hustle.HustleProfileFacePortrait
+import com.example.ui.screens.hustle.HustleStreetNpc
+import com.example.ui.screens.hustle.HustleTalkDialog
+import com.example.ui.screens.hustle.HustleVehicleShowroomScreen
 import com.example.ui.screens.hustle.VirtualJoystick
 import com.example.ui.theme.AlertRed
 import com.example.ui.theme.CrispWhite
 import com.example.ui.theme.EmeraldFeltDark
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.NaijaGold
-import com.example.ui.theme.NaijaGoldSoft
 import com.example.ui.theme.RoyalPurple
-import com.example.ui.theme.RoyalPurpleDeep
 import com.example.ui.theme.SuccessGreen
 import com.example.util.ShareScoreHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.atan2
+import kotlin.math.abs
 
+private enum class HustleSubScreen(val title: String) {
+  CITY("Naija Hustle Life"),
+  CHARACTER("Character Wardrobe"),
+  VEHICLES("Vehicle Showroom"),
+  BUSINESS("Mama Shop Business"),
+  HOUSE("Houses & Properties"),
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NaijaHustleScreen(
   hubStats: HubStats,
@@ -101,371 +129,536 @@ fun NaijaHustleScreen(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
 
-  var showAvatarCreator by remember {
-    mutableStateOf(!hubStats.hustleAvatarConfigured)
-  }
-  LaunchedEffect(hubStats.hustleAvatarConfigured) {
-    if (hubStats.hustleAvatarConfigured) {
-      showAvatarCreator = false
+  // Switch Hustle Life to wide landscape like the reference pictures; restore portrait when returning Home
+  DisposableEffect(context) {
+    val activity = context.findActivity()
+    val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    runCatching {
+      activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
-  }
-
-  var playerX by remember { mutableFloatStateOf(502f) }
-  var playerY by remember { mutableFloatStateOf(615f) }
-  var joystickVector by remember { mutableStateOf(Offset.Zero) }
-  var walkCycle by remember { mutableFloatStateOf(0f) }
-  var facingAngle by remember { mutableFloatStateOf(0f) }
-  var pulsePhase by remember { mutableFloatStateOf(0f) }
-  var wavePhase by remember { mutableFloatStateOf(0f) }
-
-  var activeMission by remember { mutableStateOf(NaijaCityWorld.missionPool.first()) }
-  var insideBuilding by remember { mutableStateOf<CityBuilding?>(null) }
-  var showMap by remember { mutableStateOf(false) }
-  var slangToast by remember { mutableStateOf("Use joystick to walk around Naija City!") }
-
-  val npcs = remember {
-    listOf(
-      CityNpc(472f, 240f, Color(0xFFEF4444)),
-      CityNpc(530f, 520f, Color(0xFF3B82F6)),
-      CityNpc(1010f, 280f, Color(0xFFEAB308)),
-      CityNpc(700f, 710f, Color(0xFFEC4899)),
-      CityNpc(1015f, 820f, Color(0xFF14B8A6)),
-    )
-  }
-
-  val speedMultiplier = remember(hubStats.hustleBikeOwned, hubStats.hustleCarOwned, hubStats.hustleDanfoOwned) {
-    when {
-      hubStats.hustleCarOwned -> 1.65f
-      hubStats.hustleBikeOwned -> 1.42f
-      hubStats.hustleDanfoOwned -> 1.25f
-      else -> 1f
-    }
-  }
-
-  // Lightweight, smooth city simulation loop (friendly on all phones & Compose tests)
-  LaunchedEffect(showAvatarCreator, insideBuilding, showMap) {
-    if (showAvatarCreator || insideBuilding != null || showMap) return@LaunchedEffect
-    val dt = 0.032f
-    while (true) {
-      delay(32L)
-      pulsePhase += dt * 4.5f
-      wavePhase += dt * 2.2f
-
-      val jx = joystickVector.x
-      val jy = joystickVector.y
-      if (jx * jx + jy * jy > 0.01f) {
-        val speed = 260f * speedMultiplier
-        playerX = (playerX + jx * speed * dt).coerceIn(36f, NaijaCityWorld.WORLD_WIDTH - 36f)
-        playerY = (playerY + jy * speed * dt).coerceIn(36f, NaijaCityWorld.WORLD_HEIGHT - 36f)
-        walkCycle += dt * 11f
-        facingAngle = atan2(jy, jx)
+    onDispose {
+      runCatching {
+        activity?.requestedOrientation = if (previousOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+          ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+          ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
       }
     }
   }
 
-  val nearestBuilding = remember(playerX, playerY) {
-    NaijaCityWorld.findNearestInteractable(playerX, playerY, maxDistance = 128f)
+  var activeScreen by remember {
+    mutableStateOf(if (hubStats.hustleAvatarConfigured) HustleSubScreen.CITY else HustleSubScreen.CHARACTER)
+  }
+  var showMissionsDialog by remember { mutableStateOf(false) }
+  var showMapDialog by remember { mutableStateOf(false) }
+  var showMarketDialog by remember { mutableStateOf(false) }
+  var talkingNpc by remember { mutableStateOf<HustleStreetNpc?>(null) }
+
+  var liveAvatar by remember(
+    hubStats.hustleAvatarConfigured,
+    hubStats.hustlePresetName,
+    hubStats.hustleShirtStyle,
+    hubStats.hustleCapStyle,
+    hubStats.hustleHairStyle,
+    hubStats.hustleTrouserColor,
+    hubStats.hustleShoeColor,
+    hubStats.hustleGlassesStyle,
+    hubStats.hustleSkinTone,
+  ) {
+    mutableStateOf(hubStats.hustleAvatar)
   }
 
-  LaunchedEffect(Unit) {
-    if (hubStats.hustleAvatarConfigured) {
-      soundManager.speak("Welcome back to Naija Hustle Life! Check your mission and move!")
+  // City controls & gentle camera state
+  var joystick by remember { mutableStateOf(Offset.Zero) }
+  var isRunning by remember { mutableStateOf(false) }
+  var isDriving by remember { mutableStateOf(false) }
+  var playerLaneX by remember { mutableFloatStateOf(0f) }
+  var roadScroll by remember { mutableFloatStateOf(0f) }
+  var walkPhase by remember { mutableFloatStateOf(0f) }
+  var jumpVelocity by remember { mutableFloatStateOf(0f) }
+  var jumpLiftRatio by remember { mutableFloatStateOf(0f) }
+  var stamina by remember { mutableFloatStateOf(hubStats.hustleStamina.toFloat()) }
+
+  var missionIndex by remember { mutableIntStateOf(0) }
+  val activeMission = NaijaCityWorld.missionPool[missionIndex % NaijaCityWorld.missionPool.size]
+  var slangBanner by remember { mutableStateOf("Explore the city, complete missions & build your empire!") }
+
+  val npcs = remember {
+    listOf(
+      HustleStreetNpc(
+        name = "Ada (Stripe Chic)",
+        preset = HustleCharacterPreset.STRIPE_LADY,
+        slang = "How far! Market sweet today — steady hustle, steady Coins!",
+      ),
+      HustleStreetNpc(
+        name = "Tobi (Fresh Guy)",
+        preset = HustleCharacterPreset.SUNGLASS_GUY,
+        slang = "Victoria Island deliveries pay big Coins once you level up!",
+      ),
+      HustleStreetNpc(
+        name = "Chuka (Denim Oga)",
+        preset = HustleCharacterPreset.DENIM_MAN,
+        slang = "Restock your Mama Shop regularly and upgrade to Grand Supermarket!",
+      ),
+    )
+  }
+
+  val activeVehicle = if (isDriving) (hubStats.activeVehicle ?: hubStats.ownedVehicleIds.firstOrNull()) else null
+
+  fun announce(message: String, speak: Boolean = true) {
+    slangBanner = message
+    if (speak && soundEnabled) soundManager.speak(message)
+  }
+
+  // Lightweight simulation loop (delay(32L) keeps phones cool & Robolectric responsive)
+  LaunchedEffect(activeScreen, isRunning, isDriving) {
+    if (activeScreen != HustleSubScreen.CITY) return@LaunchedEffect
+    while (true) {
+      delay(32L)
+      val inputMag = abs(joystick.x) + abs(joystick.y)
+      val speedMult = when {
+        activeVehicle != null -> activeVehicle.speedBoost * (if (isRunning) 1.35f else 1f)
+        isRunning && stamina > 5f -> 1.75f
+        else -> 1.0f
+      }
+      if (abs(joystick.x) > 0.08f) {
+        playerLaneX = (playerLaneX + joystick.x * 0.032f * speedMult).coerceIn(-0.92f, 0.92f)
+      }
+      if (abs(joystick.y) > 0.14f) {
+        roadScroll += (-joystick.y) * 0.06f * speedMult
+      }
+      if (inputMag > 0.12f || activeVehicle != null) {
+        walkPhase += 0.25f * speedMult
+      }
+      stamina = if (isRunning && inputMag > 0.14f && activeVehicle == null) {
+        (stamina - 0.55f).coerceAtLeast(0f)
+      } else {
+        (stamina + 0.35f).coerceAtMost(100f)
+      }
+      if (stamina < 2f && isRunning) isRunning = false
+
+      if (jumpLiftRatio > 0f || jumpVelocity > 0f) {
+        jumpLiftRatio += jumpVelocity
+        jumpVelocity -= 0.025f
+        if (jumpLiftRatio <= 0f) {
+          jumpLiftRatio = 0f
+          jumpVelocity = 0f
+        }
+      }
     }
   }
 
-  fun pickNextMission(currentId: String): HustleMission {
-    val pool = NaijaCityWorld.missionPool.filter { it.id != currentId }
-    return pool.random()
+  BackHandler(enabled = activeScreen != HustleSubScreen.CITY) {
+    activeScreen = HustleSubScreen.CITY
   }
-
-  fun handleActionFeedback(text: String, voice: String, leveledUp: Boolean) {
-    slangToast = text
-    soundManager.playCoinChime()
-    if (leveledUp) {
-      soundManager.playFanfare()
-      val newRank = NaijaCityWorld.titleForLevel((hubStats.hustleLevel + 1).coerceAtMost(6))
-      soundManager.speak("Level Up! You are now $newRank!")
-    } else {
-      soundManager.speak(voice)
-    }
-  }
-
-  val levelTitle = NaijaCityWorld.titleForLevel(hubStats.hustleLevel)
-  val xpTarget = HustleContent.xpNeededForLevel(hubStats.hustleLevel)
-  val xpProgress = (hubStats.hustleXp.toFloat() / xpTarget.toFloat()).coerceIn(0f, 1f)
 
   Scaffold(
-    containerColor = Color.Transparent,
     contentWindowInsets = WindowInsets.safeDrawing,
+    containerColor = EmeraldFeltDark,
     topBar = {
       VendollsTopBar(
-        title = "Naija Hustle Life",
-        onBackClick = onBackClick,
-        actions = {
-          IconButton(onClick = { showAvatarCreator = !showAvatarCreator }) {
-            Icon(Icons.Filled.Person, contentDescription = "Customize Character", tint = NaijaGold)
+        title = if (activeScreen == HustleSubScreen.CITY) "${activeScreen.title} • ${hubStats.activeDistrict.displayName}" else activeScreen.title,
+        onBackClick = {
+          if (activeScreen != HustleSubScreen.CITY) {
+            activeScreen = HustleSubScreen.CITY
+          } else {
+            onBackClick()
           }
-          SoundToggleIconButton(soundEnabled = soundEnabled, onToggle = onToggleSound)
+        },
+        actions = {
           IconButton(
             onClick = {
               ShareScoreHelper.shareScore(
                 context = context,
                 gameName = "Naija Hustle Life",
-                scoreSummary = "Level ${hubStats.hustleLevel} ($levelTitle) • ${hubStats.hustleMissionsDone} missions • ${hubStats.ownedProperties.size}/6 properties",
+                scoreSummary = "Level ${hubStats.hustleLevel} (${NaijaCityWorld.titleForLevel(hubStats.hustleLevel)}) in ${hubStats.activeDistrict.displayName}!",
                 totalCoins = hubStats.coins,
               )
             },
             modifier = Modifier.testTag("hustle_share_button"),
           ) {
-            Icon(Icons.Filled.Share, contentDescription = "Share My Score", tint = NaijaGold)
+            Icon(Icons.Default.Share, contentDescription = "Share Hustle Progress", tint = NaijaGold)
           }
+          SoundToggleIconButton(soundEnabled = soundEnabled, onToggle = onToggleSound)
         },
       )
     },
   ) { innerPadding ->
-    NaijaFeltBackdrop {
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .padding(innerPadding),
-      ) {
-        if (showAvatarCreator) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(innerPadding)
+    ) {
+      when (activeScreen) {
+        HustleSubScreen.CHARACTER -> {
           HustleAvatarCreatorOverlay(
-            initialConfig = hubStats.hustleAvatar,
-            onSaveAndStart = { cfg ->
-              showAvatarCreator = false
-              slangToast = "City ready! Follow the arrow to ${activeMission.targetLocation.displayName}!"
-              soundManager.speak("Omo, you look sharp! Let's enter Naija city and hustle!")
+            initialConfig = liveAvatar,
+            coins = hubStats.coins,
+            onSaveAvatar = { saved: HustleAvatarConfig ->
+              liveAvatar = saved
+              activeScreen = HustleSubScreen.CITY
+              playerLaneX = 0f
+              announce("${saved.preset.displayName} ready! Welcome to Lagos!")
+              scope.launch { repository.saveHustleAvatar(saved) }
+            },
+          )
+        }
+
+        HustleSubScreen.VEHICLES -> {
+          HustleVehicleShowroomScreen(
+            hubStats = hubStats,
+            onBuyOrSelect = { vehicle: HustleVehicleId, color: HustleVehicleColor ->
               scope.launch {
-                repository.saveHustleAvatar(cfg)
+                val ok = repository.buyOrSelectVehicle(vehicle, color)
+                announce(
+                  if (ok) "${vehicle.displayName} don land!"
+                  else "Need more Coins for ${vehicle.displayName}!",
+                  speak = ok,
+                )
+              }
+            },
+            onDriveInCity = { vehicle: HustleVehicleId, color: HustleVehicleColor ->
+              scope.launch { repository.buyOrSelectVehicle(vehicle, color) }
+              isDriving = true
+              activeScreen = HustleSubScreen.CITY
+              announce("Cruising Lagos in ${vehicle.displayName}!")
+            },
+            onCarryPassenger = { vehicle: HustleVehicleId ->
+              scope.launch {
+                val (updated, leveledUp) = repository.updateHustleVitalsAndCoins(
+                  coinsDelta = vehicle.passengerPay,
+                  xpDelta = 28,
+                  energyDelta = -6,
+                  missionCompleted = true,
+                )
+                announce(
+                  if (leveledUp) "Level Up! ${NaijaCityWorld.titleForLevel(updated.hustleLevel)}!"
+                  else "Passenger dropped! +${vehicle.passengerPay} Coins!"
+                )
               }
             },
           )
-        } else {
-          // 1. Full-screen playable 2D City Canvas
+        }
+
+        HustleSubScreen.BUSINESS -> {
+          HustleBusinessScreen(
+            hubStats = hubStats,
+            onBuyStock = { crates, cost ->
+              scope.launch {
+                val ok = repository.buyShopStock(crates, cost)
+                announce(if (ok) "Bought +$crates crates of market stock!" else "Not enough Coins for stock!")
+              }
+            },
+            onSellToCustomer = {
+              scope.launch {
+                val (ok, earned) = repository.sellShopToCustomer()
+                announce(if (ok) "Sold to customer! +$earned Coins in till!" else "Shop empty! Buy stock first.")
+              }
+            },
+            onCollectEarnings = {
+              scope.launch {
+                val collected = repository.collectShopEarnings()
+                if (collected > 0) announce("Collected +$collected Coins from Mama Shop!")
+              }
+            },
+            onUpgradeShop = {
+              scope.launch {
+                val ok = repository.upgradeHustleShop()
+                announce(if (ok) "Shop upgraded! Bigger profit every sale!" else "Need more Coins to upgrade shop!")
+              }
+            },
+          )
+        }
+
+        HustleSubScreen.HOUSE -> {
+          HustleHouseScreen(
+            hubStats = hubStats,
+            onBuyOrRent = { tier: HustleHouseTier ->
+              scope.launch {
+                val ok = repository.buyOrRentHouse(tier)
+                announce(if (ok) "${tier.displayName} secured! Rest well!" else "Need more Coins for ${tier.displayName}!")
+              }
+            },
+            onUpgradeFurniture = {
+              scope.launch {
+                val ok = repository.upgradeHouseFurniture()
+                announce(if (ok) "House decor upgraded!" else "Need more Coins for furniture upgrade!")
+              }
+            },
+            onRestHome = {
+              scope.launch {
+                repository.updateHustleVitalsAndCoins(healthDelta = 40, energyDelta = 60)
+                stamina = 100f
+                announce("Rest complete! Health, Energy & Stamina refilled!")
+              }
+            },
+          )
+        }
+
+        HustleSubScreen.CITY -> {
+          // 1. Real Lagos street background picture + subtle joystick camera pan + Victoria Island sign fix
           HustleCityCanvas(
-            playerX = playerX,
-            playerY = playerY,
-            walkCycle = walkCycle,
-            facingAngle = facingAngle,
-            avatar = hubStats.hustleAvatar,
-            hasBike = hubStats.hustleBikeOwned,
-            hasDanfo = hubStats.hustleDanfoOwned,
-            hasCar = hubStats.hustleCarOwned,
-            activeMission = activeMission,
-            nearestBuilding = nearestBuilding,
-            pulsePhase = pulsePhase,
-            wavePhase = wavePhase,
-            npcs = npcs,
-            modifier = Modifier
-              .fillMaxSize()
-              .testTag("hustle_city_canvas"),
+            avatar = liveAvatar,
+            district = hubStats.activeDistrict,
+            playerLaneX = playerLaneX,
+            roadScroll = roadScroll,
+            walkPhase = walkPhase,
+            isRunning = isRunning,
+            jumpLiftRatio = jumpLiftRatio,
+            drivingVehicle = activeVehicle,
+            drivingColor = hubStats.activeVehicleColor,
           )
 
-          // 2. Top Compact HUD (Health, Energy, Coins, Level, Mission Instruction)
+          // 2. Top Bar: Profile + Bars | Coins | Big, Spaced, Finger-Friendly Screen Buttons!
           Column(
             modifier = Modifier
-              .align(Alignment.TopCenter)
               .fillMaxWidth()
-              .padding(horizontal = 10.dp, vertical = 8.dp),
+              .align(Alignment.TopCenter)
+              .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Surface(
-              shape = RoundedCornerShape(14.dp),
-              color = RoyalPurpleDeep.copy(alpha = 0.88f),
-              border = BorderStroke(1.2.dp, NaijaGold.copy(alpha = 0.55f)),
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+              // Left: Player Profile Circle + Level + HP/Energy/Stamina
+              Surface(
+                color = Color(0xE60B1324),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.5.dp, NaijaGold.copy(alpha = 0.78f)),
+                modifier = Modifier.width(232.dp),
+              ) {
                 Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                   verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                  Column(modifier = Modifier.weight(1f)) {
+                  HustleProfileFacePortrait(
+                    avatar = liveAvatar,
+                    modifier = Modifier
+                      .size(44.dp)
+                      .clickable { activeScreen = HustleSubScreen.CHARACTER },
+                  )
+                  Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                  ) {
                     Text(
-                      text = "Lv.${hubStats.hustleLevel} $levelTitle",
+                      text = "Lv ${hubStats.hustleLevel} • ${NaijaCityWorld.titleForLevel(hubStats.hustleLevel)}",
                       color = NaijaGold,
-                      fontWeight = FontWeight.ExtraBold,
-                      fontSize = 13.sp,
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Black,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
-                    LinearProgressIndicator(
-                      progress = { xpProgress },
-                      modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                      color = NaijaGold,
-                      trackColor = Color.White.copy(alpha = 0.2f),
-                    )
+                    VitalMiniBar("HP", hubStats.hustleHealth / 100f, AlertRed)
+                    VitalMiniBar("EN", hubStats.hustleEnergy / 100f, Color(0xFF38BDF8))
+                    VitalMiniBar("ST", stamina / 100f, NaijaGold)
                   }
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                  ) {
-                    Surface(
-                      shape = RoundedCornerShape(10.dp),
-                      color = EmeraldFeltDark,
-                      border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.5f)),
-                    ) {
-                      Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                      ) {
-                        Icon(Icons.Filled.Stars, contentDescription = null, tint = NaijaGold, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                          text = "${hubStats.coins}",
-                          fontFamily = JetBrainsMonoFontFamily,
-                          fontWeight = FontWeight.Black,
-                          color = NaijaGold,
-                          fontSize = 13.sp,
-                        )
-                      }
-                    }
-                    IconButton(
-                      onClick = {
-                        WhotAdManager.showRewardedForCoins(
-                          activity = context.findActivity(),
-                          onRewardEarned = onRewardCoinsEarned,
-                          onUnavailable = { msg -> slangToast = msg },
-                        )
-                      },
-                    ) {
-                      Icon(Icons.Filled.OndemandVideo, contentDescription = "Watch Ad for Free Coins", tint = NaijaGold, modifier = Modifier.size(20.dp))
-                    }
-                  }
-                }
-
-                // Health + Energy bars
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                  VitalBar(
-                    icon = Icons.Filled.Favorite,
-                    label = "HP",
-                    value = hubStats.hustleHealth,
-                    color = AlertRed,
-                    modifier = Modifier.weight(1f),
-                  )
-                  VitalBar(
-                    icon = Icons.Filled.Bolt,
-                    label = "ENG",
-                    value = hubStats.hustleEnergy,
-                    color = SuccessGreen,
-                    modifier = Modifier.weight(1f),
-                  )
                 }
               }
-            }
 
-            // Active Mission Pill
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = Color(0xFF064E3B).copy(alpha = 0.92f),
-              border = BorderStroke(1.dp, NaijaGold.copy(alpha = 0.7f)),
-            ) {
-              Row(
+              // Right: Coins Counter + Optional Rewarded Ad
+              Surface(
+                color = Color(0xEE09090B),
+                shape = RoundedCornerShape(99.dp),
+                border = BorderStroke(1.5.dp, NaijaGold),
                 modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                  .minimumInteractiveComponentSize()
+                  .clickable {
+                    val act = context.findActivity()
+                    if (act != null) {
+                      WhotAdManager.showRewardedForCoins(
+                        activity = act,
+                        onRewardEarned = { bonus ->
+                          onRewardCoinsEarned(bonus)
+                          announce("Reward earned! +$bonus free Coins!")
+                        },
+                        onUnavailable = { msg ->
+                          announce(msg, speak = false)
+                        },
+                      )
+                    }
+                  },
               ) {
-                Icon(Icons.Filled.Flag, contentDescription = null, tint = NaijaGold, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                  text = "${activeMission.title}: ${activeMission.instruction}",
-                  color = CrispWhite,
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.Bold,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.weight(1f),
-                )
+                Row(
+                  modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Text(
+                    text = "${hubStats.coins} Coins",
+                    color = NaijaGold,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Black,
+                  )
+                  Box(
+                    modifier = Modifier
+                      .size(24.dp)
+                      .clip(CircleShape)
+                      .background(SuccessGreen),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Icon(Icons.Default.Add, contentDescription = "Watch Ad for Free Coins", tint = Color(0xFF052E16), modifier = Modifier.size(16.dp))
+                  }
+                }
               }
             }
 
-            // Slang Feedback Line
-            Surface(
-              shape = RoundedCornerShape(10.dp),
-              color = Color.Black.copy(alpha = 0.62f),
-              modifier = Modifier.align(Alignment.CenterHorizontally),
+            // BIG, SPACED, EASY-TO-TAP TOP BUTTONS (Character, Vehicles, Business, House, Missions, Map)
+            FlowRow(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Text(
-                text = slangToast,
-                color = NaijaGoldSoft,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                  .padding(horizontal = 10.dp, vertical = 4.dp)
-                  .testTag("hustle_slang_banner"),
-              )
+              BigTopNavButton("Character", Icons.Default.Checkroom) { activeScreen = HustleSubScreen.CHARACTER }
+              BigTopNavButton("Vehicles", Icons.Default.DirectionsCar) { activeScreen = HustleSubScreen.VEHICLES }
+              BigTopNavButton("Business", Icons.Default.Storefront) { activeScreen = HustleSubScreen.BUSINESS }
+              BigTopNavButton("House", Icons.Default.Home) { activeScreen = HustleSubScreen.HOUSE }
+              BigTopNavButton("Missions", Icons.Default.Flag) { showMissionsDialog = true }
+              BigTopNavButton(
+                label = "Map",
+                icon = Icons.Default.Map,
+                modifier = Modifier.testTag("hustle_map_button"),
+              ) { showMapDialog = true }
             }
           }
 
-          // 3. Bottom Controls: Virtual Joystick (Left) + Map & Interact (Right)
-          Row(
+          // 3. Left-mid: Circular Mini-map + Mission Box
+          Column(
             modifier = Modifier
-              .align(Alignment.BottomCenter)
-              .fillMaxWidth()
-              .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
+              .align(Alignment.CenterStart)
+              .padding(start = 10.dp, top = 46.dp, bottom = 78.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.Start,
           ) {
-            VirtualJoystick(
-              onVectorChanged = { vec -> joystickVector = vec },
+            HustleMiniMap(
+              playerLaneX = playerLaneX,
+              roadScroll = roadScroll,
+              modifier = Modifier.clickable { showMapDialog = true },
             )
-
-            Column(
-              horizontalAlignment = Alignment.End,
-              verticalArrangement = Arrangement.spacedBy(10.dp),
+            Surface(
+              color = Color(0xDD111827),
+              shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.2.dp, NaijaGold.copy(alpha = 0.8f)),
+              modifier = Modifier
+                .width(188.dp)
+                .clickable { showMissionsDialog = true },
             ) {
-              Button(
-                onClick = { showMap = true },
-                shape = CircleShape,
-                modifier = Modifier
-                  .height(48.dp)
-                  .testTag("hustle_map_button"),
-                colors = ButtonDefaults.buttonColors(
-                  containerColor = RoyalPurpleDeep.copy(alpha = 0.9f),
-                  contentColor = NaijaGold,
-                ),
-                border = BorderStroke(1.5.dp, NaijaGold),
-              ) {
-                Icon(Icons.Filled.Map, contentDescription = "Open Map", modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("MAP", fontWeight = FontWeight.Black, fontSize = 12.sp)
-              }
-
-              Button(
-                onClick = {
-                  val target = nearestBuilding
-                  if (target != null) {
-                    insideBuilding = target
-                  } else {
-                    slangToast = "Walk to a glowing door or tap MAP!"
-                  }
-                },
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                  .height(54.dp)
-                  .testTag("hustle_interact_button"),
-                colors = ButtonDefaults.buttonColors(
-                  containerColor = if (nearestBuilding != null) NaijaGold else EmeraldFeltDark.copy(alpha = 0.85f),
-                  contentColor = if (nearestBuilding != null) RoyalPurpleDeep else CrispWhite,
-                ),
-                border = BorderStroke(1.5.dp, NaijaGold),
-              ) {
-                Icon(Icons.Filled.TouchApp, contentDescription = "Interact", modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(6.dp))
+              Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
                 Text(
-                  text = nearestBuilding?.actionLabel ?: "WALK TO DOOR",
+                  text = "Mission: ${activeMission.title}",
+                  color = NaijaGold,
+                  fontSize = 11.sp,
                   fontWeight = FontWeight.Black,
-                  fontSize = 13.sp,
+                  maxLines = 1,
+                )
+                Text(
+                  text = "${activeMission.instruction} (+${activeMission.coinReward + hubStats.hustleMissionBonus} Coins)",
+                  color = CrispWhite,
+                  fontSize = 10.sp,
+                  maxLines = 2,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
+            }
+          }
+
+          // 4. Bottom-left: Virtual Joystick
+          VirtualJoystick(
+            onMove = { joystick = it },
+            size = 104.dp,
+            modifier = Modifier
+              .align(Alignment.BottomStart)
+              .padding(start = 14.dp, bottom = 10.dp),
+          )
+
+          // 5. Bottom-center: Status / Slang bar covering old baked bottom bar cleanly
+          Surface(
+            color = Color(0xEE18181B),
+            shape = RoundedCornerShape(99.dp),
+            border = BorderStroke(1.2.dp, NaijaGold.copy(alpha = 0.78f)),
+            modifier = Modifier
+              .align(Alignment.BottomCenter)
+              .padding(bottom = 12.dp, start = 128.dp, end = 166.dp)
+              .testTag("hustle_slang_banner"),
+          ) {
+            Text(
+              text = slangBanner,
+              color = NaijaGold,
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+          }
+
+          // 6. Right Side Controls: Get in Vehicle, Talk, Buy/Sell + Big Run & Jump (NO Attack!)
+          Column(
+            modifier = Modifier
+              .align(Alignment.BottomEnd)
+              .padding(end = 10.dp, bottom = 10.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              CityActionCircle(
+                label = if (isDriving) "Exit Car" else "Vehicle",
+                icon = Icons.Default.DirectionsCar,
+                active = isDriving,
+                onClick = {
+                  val owned = hubStats.ownedVehicleIds
+                  if (owned.isEmpty()) {
+                    activeScreen = HustleSubScreen.VEHICLES
+                    announce("Buy your first ride at Lagos Motors!")
+                  } else {
+                    isDriving = !isDriving
+                    announce(if (isDriving) "Inside ${(hubStats.activeVehicle ?: owned.first()).displayName}!" else "Stepped out on foot!")
+                  }
+                },
+              )
+              CityActionCircle(
+                label = "Talk",
+                icon = Icons.Default.RecordVoiceOver,
+                active = false,
+                onClick = { talkingNpc = npcs.random() },
+              )
+              CityActionCircle(
+                label = "Buy/Sell",
+                icon = Icons.Default.ShoppingCart,
+                active = false,
+                modifier = Modifier.testTag("hustle_interact_button"),
+                onClick = { showMarketDialog = true },
+              )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              CityBigButton(
+                label = if (isRunning) "Running" else "Run",
+                icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                active = isRunning,
+                onClick = {
+                  isRunning = !isRunning
+                  if (isRunning && stamina < 10f) {
+                    isRunning = false
+                    announce("Low stamina! Rest a moment or visit House.")
+                  }
+                },
+              )
+              CityBigButton(
+                label = "Jump",
+                icon = Icons.Default.ArrowUpward,
+                active = jumpLiftRatio > 0.05f,
+                onClick = {
+                  if (jumpLiftRatio <= 0.01f) {
+                    jumpVelocity = 0.145f
+                  }
+                },
+              )
             }
           }
         }
@@ -473,149 +666,184 @@ fun NaijaHustleScreen(
     }
   }
 
-  // City Mini-Map Dialog with Instant Fast-Travel
-  if (showMap) {
-    HustleCityMapDialog(
-      playerX = playerX,
-      playerY = playerY,
+  // City Modal Dialogs
+  if (showMissionsDialog) {
+    HustleMissionsDialog(
       activeMission = activeMission,
-      onFastTravel = { building ->
-        playerX = building.doorX
-        playerY = building.doorY
-        showMap = false
-        slangToast = "Arrived at ${building.title}! Tap ${building.actionLabel}!"
+      hubStats = hubStats,
+      onSelectMission = { selected ->
+        val idx = NaijaCityWorld.missionPool.indexOfFirst { it.id == selected.id }
+        if (idx >= 0) missionIndex = idx
+        showMissionsDialog = false
+        announce("Mission active: ${selected.title}!")
       },
-      onDismiss = { showMap = false },
+      onCompleteMissionNow = { mission: HustleMission ->
+        showMissionsDialog = false
+        val payout = mission.coinReward + hubStats.hustleMissionBonus
+        scope.launch {
+          val (updated, leveledUp) = repository.updateHustleVitalsAndCoins(
+            coinsDelta = payout,
+            xpDelta = mission.xpReward,
+            energyDelta = -mission.energyCost,
+            missionCompleted = true,
+          )
+          missionIndex = (missionIndex + 1) % NaijaCityWorld.missionPool.size
+          announce(
+            if (leveledUp) "Level Up! ${NaijaCityWorld.titleForLevel(updated.hustleLevel)}!"
+            else "${mission.title} done! +$payout Coins!"
+          )
+        }
+      },
+      onDismiss = { showMissionsDialog = false },
     )
   }
 
-  // Inside Location Interactive Screen
-  insideBuilding?.let { building ->
-    HustleInsideLocationDialog(
-      building = building,
+  if (showMapDialog) {
+    HustleDistrictsMapDialog(
       hubStats = hubStats,
-      activeMission = activeMission,
-      onCompleteMission = { mission ->
-        if (hubStats.hustleEnergy < mission.energyCost) {
-          slangToast = "Energy low! Visit Mama Put or Beach Side!"
-          soundManager.speak("Energy don low! Go chop Mama Put!")
-        } else {
-          val pay = mission.coinReward + hubStats.hustleMissionBonus
-          scope.launch {
-            val (_, leveledUp) = repository.updateHustleVitalsAndCoins(
-              coinsDelta = pay,
-              xpDelta = mission.xpReward,
-              energyDelta = -mission.energyCost,
-              missionCompleted = true,
-            )
-            activeMission = pickNextMission(mission.id)
-            insideBuilding = null
-            handleActionFeedback(
-              text = "Mission done! +$pay coins • Next: ${activeMission.title}",
-              voice = "Sweet hustle! Mission complete! Alert just enter!",
-              leveledUp = leveledUp,
-            )
-            if (hubStats.hustleMissionsDone > 0 && (hubStats.hustleMissionsDone + 1) % 3 == 0) {
-              WhotAdManager.showInterstitialAfterGameOver(
-                activity = context.findActivity(),
-                onComplete = {},
-              )
-            }
-          }
-        }
+      onSelectDistrict = { district: HustleDistrict ->
+        showMapDialog = false
+        scope.launch { repository.setHustleDistrict(district) }
+        announce("Arrived in ${district.displayName}!")
       },
-      onEatMeal = { meal ->
+      onDismiss = { showMapDialog = false },
+    )
+  }
+
+  if (showMarketDialog) {
+    HustleMarketBuySellDialog(
+      coins = hubStats.coins,
+      energy = hubStats.hustleEnergy,
+      onTrade = { good: MarketGood ->
+        val profit = good.sellValue - good.cost
         scope.launch {
           repository.updateHustleVitalsAndCoins(
-            coinsDelta = -meal.cost,
-            xpDelta = 10,
-            healthDelta = meal.healthRestore,
-            energyDelta = meal.energyRestore,
-          )
-          handleActionFeedback(meal.slang, meal.slang, false)
-        }
-      },
-      onTradeGood = { good ->
-        val profit = good.sellValue - good.cost + (hubStats.hustleMissionBonus / 3)
-        scope.launch {
-          val (_, leveledUp) = repository.updateHustleVitalsAndCoins(
             coinsDelta = profit,
             xpDelta = good.xpGain,
             energyDelta = -good.energyCost,
           )
-          handleActionFeedback("Sold ${good.name}! +$profit coins!", "Sharp market move! Profit enter!", leveledUp)
+          announce("Sold ${good.name}! +$profit Coins profit!")
         }
       },
-      onQuickJob = { title, coins, xp, energyCost, slang ->
+      onOpenMamaShop = { activeScreen = HustleSubScreen.BUSINESS },
+      onDismiss = { showMarketDialog = false },
+    )
+  }
+
+  talkingNpc?.let { npc ->
+    HustleTalkDialog(
+      npcName = npc.name,
+      line = npc.slang,
+      onAcceptQuickTip = {
+        talkingNpc = null
         scope.launch {
-          val (_, leveledUp) = repository.updateHustleVitalsAndCoins(
-            coinsDelta = coins,
-            xpDelta = xp,
-            energyDelta = -energyCost,
-          )
-          handleActionFeedback("$title: +$coins coins • $slang", slang, leveledUp)
+          repository.updateHustleVitalsAndCoins(coinsDelta = 15, xpDelta = 12)
+          announce("Street tip earned! +15 Coins!")
         }
       },
-      onRest = { hp, eng, msg ->
-        scope.launch {
-          repository.updateHustleVitalsAndCoins(healthDelta = hp, energyDelta = eng)
-          handleActionFeedback(msg, msg, false)
-        }
-      },
-      onBuyProperty = { property: HustleProperty ->
-        scope.launch {
-          val ok = repository.buyHustleProperty(property)
-          if (ok) {
-            handleActionFeedback(property.slangOnBuy, property.slangOnBuy, false)
-          } else {
-            slangToast = "Need ${property.cost} coins for ${property.title}!"
-          }
-        }
-      },
-      onUpgradeShop = {
-        scope.launch {
-          val ok = repository.upgradeHustleShop()
-          if (ok) {
-            handleActionFeedback("Shop upgraded! Bigger daily sales!", "Your shop don upgrade! Big boss!", false)
-          } else {
-            slangToast = "Keep hustling to upgrade your shop!"
-          }
-        }
-      },
-      onClose = { insideBuilding = null },
+      onDismiss = { talkingNpc = null },
     )
   }
 }
 
 @Composable
-private fun VitalBar(
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
-  label: String,
-  value: Int,
-  color: Color,
-  modifier: Modifier = Modifier,
-) {
-  Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-    Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(14.dp))
-    Spacer(modifier = Modifier.width(4.dp))
-    Column(modifier = Modifier.weight(1f)) {
-      LinearProgressIndicator(
-        progress = { (value / 100f).coerceIn(0f, 1f) },
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(6.dp)
-          .clip(RoundedCornerShape(4.dp)),
-        color = color,
-        trackColor = Color.White.copy(alpha = 0.2f),
-      )
-    }
-    Spacer(modifier = Modifier.width(4.dp))
-    Text(
-      text = "$value",
-      fontFamily = JetBrainsMonoFontFamily,
-      fontSize = 10.sp,
-      fontWeight = FontWeight.Bold,
-      color = CrispWhite,
+private fun VitalMiniBar(label: String, progress: Float, color: Color) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(label, color = Color(0xFFCBD5E1), fontSize = 8.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(15.dp))
+    LinearProgressIndicator(
+      progress = { progress.coerceIn(0f, 1f) },
+      color = color,
+      trackColor = Color.White.copy(alpha = 0.22f),
+      modifier = Modifier
+        .weight(1f)
+        .height(5.dp)
+        .clip(RoundedCornerShape(99.dp)),
     )
+  }
+}
+
+@Composable
+private fun BigTopNavButton(
+  label: String,
+  icon: ImageVector,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit,
+) {
+  Surface(
+    color = Color(0xEE18181B),
+    shape = RoundedCornerShape(14.dp),
+    border = BorderStroke(1.5.dp, NaijaGold.copy(alpha = 0.78f)),
+    modifier = modifier
+      .height(48.dp)
+      .clickable(onClick = onClick),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+      Icon(icon, contentDescription = label, tint = NaijaGold, modifier = Modifier.size(19.dp))
+      Text(label, color = CrispWhite, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+    }
+  }
+}
+
+@Composable
+private fun CityActionCircle(
+  label: String,
+  icon: ImageVector,
+  active: Boolean,
+  modifier: Modifier = Modifier,
+  onClick: () -> Unit,
+) {
+  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Surface(
+      color = if (active) SuccessGreen else Color(0xE60B1324),
+      shape = CircleShape,
+      border = BorderStroke(2.dp, if (active) CrispWhite else NaijaGold.copy(alpha = 0.88f)),
+      modifier = modifier
+        .size(48.dp)
+        .clickable(onClick = onClick),
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = if (active) Color(0xFF052E16) else CrispWhite, modifier = Modifier.size(21.dp))
+      }
+    }
+    Text(
+      text = label,
+      color = CrispWhite,
+      fontSize = 9.sp,
+      fontWeight = FontWeight.ExtraBold,
+      modifier = Modifier
+        .padding(top = 2.dp)
+        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+        .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+  }
+}
+
+@Composable
+private fun CityBigButton(
+  label: String,
+  icon: ImageVector,
+  active: Boolean,
+  onClick: () -> Unit,
+) {
+  Surface(
+    color = if (active) RoyalPurple else Color(0xE61E293B),
+    shape = CircleShape,
+    border = BorderStroke(2.dp, if (active) NaijaGold else Color.White.copy(alpha = 0.85f)),
+    modifier = Modifier
+      .size(62.dp)
+      .border(1.dp, Color.Black.copy(alpha = 0.4f), CircleShape)
+      .clickable(onClick = onClick),
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      Icon(icon, contentDescription = label, tint = if (active) NaijaGold else CrispWhite, modifier = Modifier.size(21.dp))
+      Text(label, color = CrispWhite, fontSize = 10.sp, fontWeight = FontWeight.Black)
+    }
   }
 }

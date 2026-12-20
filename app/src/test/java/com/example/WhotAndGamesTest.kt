@@ -141,4 +141,15 @@ class WhotAndGamesTest {
     assertEquals("World Final", PenaltyTournamentLevel.WORLD_FINAL.displayName)
     assertTrue(PenaltyTournamentLevel.WORLD_FINAL.keeperSmartSaveChance > PenaltyTournamentLevel.STREET.keeperSmartSaveChance)
   }
+
+  @Test
+  fun hustleUpgradedScreensHaveRequiredPresetsVehiclesDistrictsAndSpelling() {
+    assertEquals(4, com.example.model.HustleCharacterPreset.entries.size)
+    assertEquals(6, com.example.model.HustleVehicleId.entries.size)
+    assertEquals(8, com.example.model.HustleDistrict.entries.size)
+    assertEquals("Victoria Island", com.example.model.HustleDistrict.VICTORIA_ISLAND.displayName)
+    assertFalse(com.example.model.HustleDistrict.entries.any { it.displayName.contains("Victorio", ignoreCase = true) })
+    assertEquals(4, com.example.model.HustleHouseTier.entries.size)
+    assertEquals("Nigerian Millionaire", NaijaCityWorld.titleForLevel(6))
+  }
 }
