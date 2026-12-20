@@ -31,12 +31,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,6 +77,7 @@ import com.example.ui.theme.NaijaGoldSoft
 import com.example.ui.theme.RoyalPurple
 import com.example.ui.theme.RoyalPurpleDeep
 import com.example.ui.theme.SoftWhite
+import com.example.util.ShareScoreHelper
 
 @Composable
 fun GameScreen(
@@ -267,8 +270,7 @@ fun GameScreen(
           }
 
           // Active Called Shape indicator
-          if (state.calledShape != null) {
-            val activeShape = state.calledShape!!
+          state.calledShape?.let { activeShape ->
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
               shape = RoundedCornerShape(20.dp),
@@ -471,6 +473,7 @@ private fun MatchOutcomeDialog(
   onPlayAgain: () -> Unit,
   onBackToHome: () -> Unit,
 ) {
+  val context = LocalContext.current
   val winnerLine = when (outcome.result) {
     MatchResult.PLAYER_WIN -> "Winner: You"
     MatchResult.HOUSE_WIN -> "Winner: Computer"
@@ -575,6 +578,34 @@ private fun MatchOutcomeDialog(
           style = MaterialTheme.typography.bodyMedium,
           color = NaijaGoldSoft,
         )
+
+        OutlinedButton(
+          onClick = {
+            ShareScoreHelper.shareScore(
+              context = context,
+              gameName = "Whot (64 Cards)",
+              scoreSummary = "$winnerLine • Counted ${outcome.totalPointsCounted} pts • Wins: ${outcome.newWins}",
+              totalCoins = outcome.newCoins,
+            )
+          },
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("whot_share_score_button"),
+          border = BorderStroke(1.dp, NaijaGold),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.Share,
+            contentDescription = null,
+            tint = NaijaGold,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = "Share My Score",
+            color = NaijaGold,
+            fontWeight = FontWeight.Bold,
+          )
+        }
       }
     },
     dismissButton = {

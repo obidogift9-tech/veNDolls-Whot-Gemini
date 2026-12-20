@@ -1,16 +1,16 @@
 <resources>
     <string name="app_name">veNDolls Whot</string>
-    <string name="tagline">Real Naija Whot • Fun Mode</string>
+    <string name="hub_brand">veNDolls</string>
+    <string name="tagline">5 Trending Naija Games • Fun Mode</string>
     <string name="company_name">UCHA VENDOLLS ENTERPRISES</string>
-    <string name="company_footer">UCHA VENDOLLS ENTERPRISES • Owerri • Version 4.0</string>
-    <string name="deck_summary">64 Real Cards • 1,2,3,4,5,7,8,10,11,12,13,14 + 4 Whot 20</string>
-    <string name="deck_details" formatted="false">EXACT NAIJA DECK — 64 CARDS\nCircle, Triangle, Cross, Star, Square — each get 1,2,3,4,5,7,8,10,11,12,13,14 (no 6, no 9), plus 4 Whot 20.\nFree Fun Mode • Virtual coins only — no cash value.</string>
+    <string name="company_footer">UCHA VENDOLLS ENTERPRISES • Owerri • Version 5.0</string>
+    <string name="deck_summary">Whot • Hustle Life • Bus Run • Penalty • Ludo</string>
     <string name="fun_mode_note">Free Fun Mode • Virtual coins have no cash value</string>
-    <string name="play_now_cta">PLAY NOW (vs Computer)</string>
-    <string name="watch_ad_coins_cta">Watch Ad for +100 Free Coins</string>
-    <string name="rules_title">Rules — Exact Naija Numbers</string>
+    <string name="watch_ad_coins_cta">Watch Ad • +100 Coins</string>
+    <string name="share_score_cta">Share My Score</string>
+    <string name="rules_title">Game Rules</string>
     <string name="leaderboard_title">Leaderboard</string>
     <string name="privacy_title">Privacy Policy</string>
     <string name="back_content_desc">Back</string>
-    <string name="privacy_body" formatted="false">PRIVACY POLICY — UCHA VENDOLLS ENTERPRISES\n\nveNDolls Whot is a free single-player Fun Mode card game. No account, no phone number, no PIN, and no payment or banking information is requested or collected.\n\nVirtual Coins are for fun and game progress only. They have no real-world monetary value and cannot be exchanged for cash or prizes.\n\nProgress (wins, games played, virtual coins, and sound preference) is saved locally on your device.\n\nThis app displays ads served by Google AdMob to keep the game free. AdMob may process device identifiers in accordance with Google\'s Privacy Policy and applicable consent settings.</string>
+    <string name="privacy_body" formatted="false">PRIVACY POLICY — UCHA VENDOLLS ENTERPRISES\n\nveNDolls Games is a free Fun Mode collection of 5 single-player Naija games (Whot, Naija Hustle Life, Naija Bus Run, Penalty Football, and Naija Ludo). No account, no phone number, no PIN, and no payment or banking information is requested or collected.\n\nVirtual Coins are for fun and game progress only. They have no real-world monetary value and cannot be exchanged for cash or prizes.\n\nProgress (wins, games played, best scores, Hustle level, Daily Challenge status, virtual coins, and sound preference) is saved locally on your device.\n\nThis app displays ads served by Google AdMob to keep all 5 games free. AdMob may process device identifiers in accordance with Google\'s Privacy Policy and applicable consent settings.</string>
 </resources>

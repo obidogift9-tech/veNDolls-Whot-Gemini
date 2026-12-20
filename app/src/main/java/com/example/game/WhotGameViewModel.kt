@@ -93,7 +93,7 @@ class WhotGameViewModel(
       awaitingShapeChoice = false
       consecutiveEmptyPasses = 0
 
-      val openingMsg = "New game — 64 cards shuffled. You get 5, Computer gets 5. Top card is ${topCard!!.label}. Your turn!"
+      val openingMsg = "New game — 64 cards shuffled. You get 5, Computer gets 5. Top card is ${topCard?.label.orEmpty()}. Your turn!"
 
       _uiState.value = GameUiState(
         playerHand = playerHand.toList(),

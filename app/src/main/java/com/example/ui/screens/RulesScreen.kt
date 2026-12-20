@@ -71,89 +71,68 @@ fun RulesScreen(
             .widthIn(max = 600.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          RuleSectionCard(title = "REAL NAIJA WHOT - 64 CARDS") {
+          RuleSectionCard(title = "1. WHOT — REAL NAIJA 64 CARDS") {
             WhotShape.playableShapes.forEach { shape ->
               Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(vertical = 4.dp),
+                modifier = Modifier.padding(vertical = 3.dp),
               ) {
                 WhotShapeGlyph(
                   shape = shape,
                   color = NaijaGold,
-                  modifier = Modifier.size(18.dp),
+                  modifier = Modifier.size(16.dp),
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                   text = "${shape.displayName}: 1,2,3,4,5,7,8,10,11,12,13,14",
-                  style = MaterialTheme.typography.bodyMedium,
+                  style = MaterialTheme.typography.bodySmall,
                   color = CrispWhite,
                 )
               }
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-              text = "Whot: 20, 20, 20, 20\nNo 6, No 9 - like real market pack",
-              style = MaterialTheme.typography.bodyMedium,
+              text = "Plus 4 Whot 20 cards (no 6, no 9). Special cards: 1 Hold On, 2 Pick Two, 5 Pick Three, 8 Suspension, 14 General Market, 20 Whot (call shape).",
+              style = MaterialTheme.typography.bodySmall,
               color = NaijaGoldSoft,
             )
           }
 
-          RuleSectionCard(title = "DEAL, PLAY & DRAW") {
+          RuleSectionCard(title = "2. NAIJA HUSTLE LIFE") {
             Text(
-              text = "DEAL: Shuffle full pack. You get 5 cards, Computer gets 5 cards, 1 Top Open, rest is Draw Pile.\n\n" +
-                "PLAY: Match Top Card by SHAPE OR NUMBER. Whot 20 can play on anything, then YOU call shape.\n\n" +
-                "DRAW: No matching card? Tap DRAW - pick 1 real card.\n\n" +
-                "WIN: First to finish all cards WINS.",
+              text = "Start small as a Street Rookie. Tap HUSTLE to earn virtual coins and XP, handle surprise street choices, complete daily shifts, and buy your Shop, Dispatch Bike, Lagos Ride Car, and Lekki Duplex to level up faster!",
               style = MaterialTheme.typography.bodyMedium,
               color = SoftWhite,
             )
           }
 
-          RuleSectionCard(title = "SPECIAL CARDS") {
-            val specials = listOf(
-              "1" to "Hold On - play again",
-              "2" to "Pick Two - opponent pick 2, miss turn",
-              "5" to "Pick Three - opponent pick 3, miss turn",
-              "8" to "Suspension - opponent miss turn",
-              "14" to "General Market - everybody pick 1",
-              "20" to "Whot - call any shape",
+          RuleSectionCard(title = "3. NAIJA BUS RUN") {
+            Text(
+              text = "Drive your yellow Danfo bus! Swipe left/right or tap LEFT & RIGHT buttons to dodge oncoming cars and okadas while collecting green passengers and gold coins. Speed rises as your score climbs — crash ends the run.",
+              style = MaterialTheme.typography.bodyMedium,
+              color = SoftWhite,
             )
-            specials.forEach { (num, desc) ->
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Surface(
-                  shape = RoundedCornerShape(8.dp),
-                  color = CardIvory,
-                ) {
-                  Text(
-                    text = num,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    color = RoyalPurpleDeep,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                  )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                  text = desc,
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = CrispWhite,
-                )
-              }
-            }
           }
 
-          RuleSectionCard(title = "VIRTUAL COINS (FUN MODE)") {
+          RuleSectionCard(title = "4. PENALTY FOOTBALL") {
             Text(
-              text = "Start with 500 free virtual coins.\n" +
-                "Win a game: +50 virtual coins.\n" +
-                "Draw game: +20 virtual coins.\n" +
-                "Watch an optional ad on Home: +100 free virtual coins.\n\n" +
-                "Virtual coins have no real money value and are for entertainment only.",
+              text = "5 penalties per round versus the computer keeper. Tap any of the 6 goal corners (Top/Low Left, Center, Right) to shoot and beat the diving keeper for virtual coins and Daily Challenge bonuses!",
+              style = MaterialTheme.typography.bodyMedium,
+              color = SoftWhite,
+            )
+          }
+
+          RuleSectionCard(title = "5. NAIJA LUDO") {
+            Text(
+              text = "Roll the dice to race 2 tokens around the board and into the center HOME before the computer! Roll 6 to bring a token out and earn an extra roll. Landing on an opponent token (outside golden Safe Star squares) captures it back to base!",
+              style = MaterialTheme.typography.bodyMedium,
+              color = SoftWhite,
+            )
+          }
+
+          RuleSectionCard(title = "VIRTUAL COINS & DAILY CHALLENGE") {
+            Text(
+              text = "All 5 games use FREE virtual coins only — no cash value, no account needed.\nComplete the rotating Daily Challenge cards on Home for bonus virtual coins every day, or tap Watch Ad for +100 free coins anytime!",
               style = MaterialTheme.typography.bodyMedium,
               color = NaijaGoldSoft,
             )

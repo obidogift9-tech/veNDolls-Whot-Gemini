@@ -22,6 +22,10 @@ class WhotSoundManager(context: Context) : TextToSpeech.OnInitListener {
 
   private val audioExecutor = Executors.newSingleThreadExecutor()
   private val cardDropPcm: ShortArray by lazy { generateCardTapPcm() }
+  private val coinChimePcm: ShortArray by lazy { generateCoinChimePcm() }
+  private val whistlePcm: ShortArray by lazy { generateWhistlePcm() }
+  private val crashThudPcm: ShortArray by lazy { generateCrashThudPcm() }
+  private val diceRollPcm: ShortArray by lazy { generateDiceRollPcm() }
 
   init {
     runCatching {
@@ -77,12 +81,16 @@ class WhotSoundManager(context: Context) : TextToSpeech.OnInitListener {
     }
   }
 
-  fun playCardDrop() {
+  fun playCardDrop() = playPcm(cardDropPcm, 60L)
+  fun playCoinChime() = playPcm(coinChimePcm, 120L)
+  fun playGoalWhistle() = playPcm(whistlePcm, 190L)
+  fun playCrashThud() = playPcm(crashThudPcm, 180L)
+  fun playDiceRoll() = playPcm(diceRollPcm, 150L)
+
+  private fun playPcm(pcm: ShortArray, sleepMs: Long) {
     if (!soundEnabled) return
     audioExecutor.execute {
       runCatching {
-        val sampleRate = SAMPLE_RATE
-        val bufferBytes = cardDropPcm.size * 2
         val track = AudioTrack.Builder()
           .setAudioAttributes(
             AudioAttributes.Builder()
@@ -93,17 +101,17 @@ class WhotSoundManager(context: Context) : TextToSpeech.OnInitListener {
           .setAudioFormat(
             AudioFormat.Builder()
               .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-              .setSampleRate(sampleRate)
+              .setSampleRate(SAMPLE_RATE)
               .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
               .build()
           )
-          .setBufferSizeInBytes(bufferBytes)
+          .setBufferSizeInBytes(pcm.size * 2)
           .setTransferMode(AudioTrack.MODE_STATIC)
           .build()
 
-        track.write(cardDropPcm, 0, cardDropPcm.size)
+        track.write(pcm, 0, pcm.size)
         track.play()
-        Thread.sleep(60L)
+        Thread.sleep(sleepMs)
         track.stop()
         track.release()
       }
@@ -122,17 +130,64 @@ class WhotSoundManager(context: Context) : TextToSpeech.OnInitListener {
   }
 
   private fun generateCardTapPcm(): ShortArray {
-    // 45ms soft crisp card snap (no external mp3 required)
     val durationSamples = (SAMPLE_RATE * 0.045).toInt()
     return ShortArray(durationSamples) { i ->
       val t = i.toDouble() / SAMPLE_RATE
       val envelope = exp(-t * 95.0)
       val tone = sin(2.0 * PI * 320.0 * t) * 0.55 + sin(2.0 * PI * 780.0 * t) * 0.35
-      (tone * envelope * Short.MAX_VALUE * 0.35).toInt()
-        .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-        .toShort()
+      (tone * envelope * Short.MAX_VALUE * 0.35).toInt().toSafeShort()
     }
   }
+
+  private fun generateCoinChimePcm(): ShortArray {
+    val durationSamples = (SAMPLE_RATE * 0.11).toInt()
+    return ShortArray(durationSamples) { i ->
+      val t = i.toDouble() / SAMPLE_RATE
+      val freq = if (t < 0.045) 880.0 else 1318.5
+      val envelope = exp(-t * 28.0)
+      val tone = sin(2.0 * PI * freq * t)
+      (tone * envelope * Short.MAX_VALUE * 0.28).toInt().toSafeShort()
+    }
+  }
+
+  private fun generateWhistlePcm(): ShortArray {
+    val durationSamples = (SAMPLE_RATE * 0.18).toInt()
+    return ShortArray(durationSamples) { i ->
+      val t = i.toDouble() / SAMPLE_RATE
+      val vibrato = sin(2.0 * PI * 38.0 * t) * 90.0
+      val envelope = if (t < 0.14) 1.0 else exp(-(t - 0.14) * 60.0)
+      val tone = sin(2.0 * PI * (2400.0 + vibrato) * t)
+      (tone * envelope * Short.MAX_VALUE * 0.22).toInt().toSafeShort()
+    }
+  }
+
+  private fun generateCrashThudPcm(): ShortArray {
+    val durationSamples = (SAMPLE_RATE * 0.17).toInt()
+    return ShortArray(durationSamples) { i ->
+      val t = i.toDouble() / SAMPLE_RATE
+      val envelope = exp(-t * 18.0)
+      val tone = sin(2.0 * PI * (120.0 - t * 350.0).coerceAtLeast(45.0) * t) * 0.8 +
+        sin(2.0 * PI * 68.0 * t) * 0.4
+      (tone * envelope * Short.MAX_VALUE * 0.42).toInt().toSafeShort()
+    }
+  }
+
+  private fun generateDiceRollPcm(): ShortArray {
+    val durationSamples = (SAMPLE_RATE * 0.14).toInt()
+    return ShortArray(durationSamples) { i ->
+      val t = i.toDouble() / SAMPLE_RATE
+      val pulse = when {
+        t < 0.035 -> exp(-t * 90.0) * sin(2.0 * PI * 520.0 * t)
+        t in 0.05..0.085 -> exp(-(t - 0.05) * 90.0) * sin(2.0 * PI * 640.0 * t)
+        t >= 0.10 -> exp(-(t - 0.10) * 85.0) * sin(2.0 * PI * 740.0 * t)
+        else -> 0.0
+      }
+      (pulse * Short.MAX_VALUE * 0.30).toInt().toSafeShort()
+    }
+  }
+
+  private fun Int.toSafeShort(): Short =
+    coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
 
   private companion object {
     const val SAMPLE_RATE = 22050
