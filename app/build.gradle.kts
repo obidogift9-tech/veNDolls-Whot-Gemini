@@ -16,19 +16,10 @@ android {
     applicationId = "com.aistudio.vendollswhot.nqwkzp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 8
-    versionName = "3.3"
+    versionCode = 9
+    versionName = "4.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    val paymentBackendUrl = System.getenv("PAYMENT_BACKEND_URL")
-      ?.takeIf { it.isNotBlank() }
-      ?: "https://uchavendolls-whot.freepage.cc/whot-pay.php"
-    buildConfigField("String", "PAYMENT_BACKEND_URL", "\"$paymentBackendUrl\"")
-
-    val isPlayStoreFunMode = (System.getenv("PLAY_STORE_FUN_MODE")
-      ?: project.findProperty("PLAY_STORE_FUN_MODE")?.toString())
-      ?.equals("true", ignoreCase = true) == true
-    buildConfigField("boolean", "PLAY_STORE_FUN_MODE", isPlayStoreFunMode.toString())
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -115,7 +106,7 @@ dependencies {
   // implementation(libs.androidx.room.ktx)
   // implementation(libs.androidx.room.runtime)
   // implementation(libs.coil.compose)
-  implementation(libs.converter.moshi)
+  // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   // Uncomment to use Firestore:
   // implementation(libs.firebase.firestore)
@@ -130,11 +121,12 @@ dependencies {
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
-  implementation(libs.logging.interceptor)
-  implementation(libs.moshi.kotlin)
-  implementation(libs.okhttp)
+  // implementation(libs.logging.interceptor)
+  // implementation(libs.moshi.kotlin)
+  // implementation(libs.okhttp)
+  implementation(libs.play.services.ads)
   // implementation(libs.play.services.location)
-  implementation(libs.retrofit)
+  // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
@@ -149,5 +141,5 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
   // "ksp"(libs.androidx.room.compiler)
-  "ksp"(libs.moshi.kotlin.codegen)
+  // "ksp"(libs.moshi.kotlin.codegen)
 }

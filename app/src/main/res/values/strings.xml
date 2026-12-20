@@ -1,17 +1,16 @@
 <resources>
     <string name="app_name">veNDolls Whot</string>
-    <string name="tagline">Real Naija Whot</string>
+    <string name="tagline">Real Naija Whot • Fun Mode</string>
     <string name="company_name">UCHA VENDOLLS ENTERPRISES</string>
-    <string name="company_footer">UCHA VENDOLLS ENTERPRISES - Owerri - Version 2.7</string>
-    <string name="deck_summary">64 Real Cards - 1,2,3,4,5,7,8,10,11,12,13,14 + 20 Whot</string>
-    <string name="deck_details" formatted="false">EXACT NAIJA DECK - 64 CARDS\nCircle, Triangle, Cross, Star, Square - each get 1,2,3,4,5,7,8,10,11,12,13,14, no 6, no 9. Plus 4 Whot 20.\nOwner Commission: 10% for ALL games.</string>
-    <string name="owner_earnings_label" formatted="false">Owner Earnings (10%)</string>
-    <string name="play_now_cta">PLAY NOW - Choose Amount</string>
-    <string name="rules_title">Rules - Exact Naija Numbers</string>
+    <string name="company_footer">UCHA VENDOLLS ENTERPRISES • Owerri • Version 4.0</string>
+    <string name="deck_summary">64 Real Cards • 1,2,3,4,5,7,8,10,11,12,13,14 + 4 Whot 20</string>
+    <string name="deck_details" formatted="false">EXACT NAIJA DECK — 64 CARDS\nCircle, Triangle, Cross, Star, Square — each get 1,2,3,4,5,7,8,10,11,12,13,14 (no 6, no 9), plus 4 Whot 20.\nFree Fun Mode • Virtual coins only — no cash value.</string>
+    <string name="fun_mode_note">Free Fun Mode • Virtual coins have no cash value</string>
+    <string name="play_now_cta">PLAY NOW (vs Computer)</string>
+    <string name="watch_ad_coins_cta">Watch Ad for +100 Free Coins</string>
+    <string name="rules_title">Rules — Exact Naija Numbers</string>
     <string name="leaderboard_title">Leaderboard</string>
-    <string name="wallet_title">Wallet - Deposit / Withdraw</string>
     <string name="privacy_title">Privacy Policy</string>
-    <string name="stake_screen_title">Choose Amount To Play</string>
     <string name="back_content_desc">Back</string>
-    <string name="privacy_body" formatted="false">PRIVACY POLICY - UCHA VENDOLLS ENTERPRISES\n\nWe do not collect your password or bank details inside this app.\n\nOwner Commission: 10% for ALL games. Winner gets Pot minus 10%.</string>
+    <string name="privacy_body" formatted="false">PRIVACY POLICY — UCHA VENDOLLS ENTERPRISES\n\nveNDolls Whot is a free single-player Fun Mode card game. No account, no phone number, no PIN, and no payment or banking information is requested or collected.\n\nVirtual Coins are for fun and game progress only. They have no real-world monetary value and cannot be exchanged for cash or prizes.\n\nProgress (wins, games played, virtual coins, and sound preference) is saved locally on your device.\n\nThis app displays ads served by Google AdMob to keep the game free. AdMob may process device identifiers in accordance with Google\'s Privacy Policy and applicable consent settings.</string>
 </resources>

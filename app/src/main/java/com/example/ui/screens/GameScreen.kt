@@ -46,12 +46,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ads.WhotAdManager
+import com.example.ads.findActivity
 import com.example.game.MatchOutcome
 import com.example.game.WhotGameViewModel
 import com.example.model.MatchResult
@@ -76,20 +79,20 @@ import com.example.ui.theme.SoftWhite
 @Composable
 fun GameScreen(
   viewModel: WhotGameViewModel,
-  currentBalance: Int,
   soundEnabled: Boolean = true,
   onToggleSound: () -> Unit = {},
   onBackClick: () -> Unit,
   onRulesClick: () -> Unit,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val context = LocalContext.current
 
   Scaffold(
     containerColor = Color.Transparent,
     contentWindowInsets = WindowInsets.safeDrawing,
     topBar = {
       VendollsTopBar(
-        title = if (state.stake == 0) "Play vs Computer (FREE)" else "Play vs Computer - ₦${state.stake}",
+        title = "Play vs Computer",
         onBackClick = onBackClick,
         actions = {
           SoundToggleIconButton(
@@ -143,7 +146,7 @@ fun GameScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
-              text = "YOU: ${state.playerWinsCount}  VS  COMPUTER",
+              text = "WINS: ${state.playerWinsCount} • COINS: ${state.playerCoinsCount}",
               style = MaterialTheme.typography.labelLarge,
               color = CrispWhite,
             )
@@ -388,13 +391,22 @@ fun GameScreen(
     )
   }
 
-  // Win / Loss Outcome Dialog
+  // Win / Loss Outcome Dialog — Interstitial shows ONLY when leaving after a full game finishes
   state.outcome?.let { outcome ->
     MatchOutcomeDialog(
       outcome = outcome,
-      canPlayAgain = outcome.stake == 0 || currentBalance >= outcome.stake,
-      onPlayAgain = { viewModel.startNewGame() },
-      onBackToDashboard = onBackClick,
+      onPlayAgain = {
+        WhotAdManager.showInterstitialAfterGameOver(
+          activity = context.findActivity(),
+          onComplete = { viewModel.startNewGame() },
+        )
+      },
+      onBackToHome = {
+        WhotAdManager.showInterstitialAfterGameOver(
+          activity = context.findActivity(),
+          onComplete = { onBackClick() },
+        )
+      },
     )
   }
 }
@@ -456,13 +468,12 @@ private fun WhotShapePickerDialog(
 @Composable
 private fun MatchOutcomeDialog(
   outcome: MatchOutcome,
-  canPlayAgain: Boolean,
   onPlayAgain: () -> Unit,
-  onBackToDashboard: () -> Unit,
+  onBackToHome: () -> Unit,
 ) {
   val winnerLine = when (outcome.result) {
     MatchResult.PLAYER_WIN -> "Winner: You"
-    MatchResult.HOUSE_WIN -> "Winner: House"
+    MatchResult.HOUSE_WIN -> "Winner: Computer"
     MatchResult.DRAW -> "Winner: Draw"
   }
 
@@ -474,35 +485,14 @@ private fun MatchOutcomeDialog(
 
   val pointsCountLine = "Total Points Counted: ${outcome.totalPointsCounted} points"
 
-  val payoutHeadline = when (outcome.result) {
-    MatchResult.PLAYER_WIN -> if (outcome.stake > 0) "You Won: ₦${outcome.winnerPayout}" else "You Win! (FREE Game)"
-    MatchResult.HOUSE_WIN -> "House Won"
-    MatchResult.DRAW -> "Draw Game - No Winner"
+  val coinsHeadline = when (outcome.result) {
+    MatchResult.PLAYER_WIN -> "You Won +${outcome.coinsEarned} Virtual Coins!"
+    MatchResult.HOUSE_WIN -> "Computer Won This Round"
+    MatchResult.DRAW -> "Draw Game (+${outcome.coinsEarned} Virtual Coins)"
   }
 
-  val settlementDetails = when (outcome.result) {
-    MatchResult.PLAYER_WIN -> if (outcome.stake == 0) {
-      "Wins now: ${outcome.newWins} • Free practice round."
-    } else {
-      "Pot: ₦${outcome.pot} (Player ₦${outcome.stake} + House ₦${outcome.stake})\n" +
-        "Owner Earnings: +₦${outcome.ownerEarningsAdded} (10%)\n" +
-        "Your Balance now: ₦${outcome.newBalance}"
-    }
-    MatchResult.HOUSE_WIN -> if (outcome.stake == 0) {
-      "Try again next round."
-    } else {
-      "Pot ₦${outcome.pot} (100%) goes to Owner Earnings.\n" +
-        "You staked ₦${outcome.stake}.\n" +
-        "Your Balance now: ₦${outcome.newBalance}"
-    }
-    MatchResult.DRAW -> if (outcome.stake == 0) {
-      "No playable cards left."
-    } else {
-      "Stake ₦${outcome.stake} returned to your balance.\n" +
-        "Owner Earnings: ₦0\n" +
-        "Your Balance now: ₦${outcome.newBalance}"
-    }
-  }
+  val summaryDetails = "Wins: ${outcome.newWins} • Virtual Coins: ${outcome.newCoins}\n" +
+    "Fun Mode only — coins have no cash value."
 
   val cardBreakdown = if (outcome.remainingCards.isNotEmpty()) {
     outcome.remainingCards.joinToString(", ") { "${it.label} (${it.pointValue})" }
@@ -573,37 +563,35 @@ private fun MatchOutcomeDialog(
         }
 
         Text(
-          text = payoutHeadline,
+          text = coinsHeadline,
           style = MaterialTheme.typography.titleLarge,
           fontWeight = FontWeight.ExtraBold,
           color = if (outcome.result == MatchResult.PLAYER_WIN) NaijaGold else CrispWhite,
-          modifier = Modifier.testTag("game_over_payout"),
+          modifier = Modifier.testTag("game_over_coins"),
         )
 
         Text(
-          text = settlementDetails,
+          text = summaryDetails,
           style = MaterialTheme.typography.bodyMedium,
           color = NaijaGoldSoft,
         )
       }
     },
     dismissButton = {
-      if (canPlayAgain) {
-        TextButton(
-          onClick = onPlayAgain,
-          modifier = Modifier.testTag("outcome_play_again_button"),
-        ) {
-          Text(
-            text = "Play Again",
-            color = CrispWhite,
-            style = MaterialTheme.typography.labelLarge,
-          )
-        }
+      TextButton(
+        onClick = onPlayAgain,
+        modifier = Modifier.testTag("outcome_play_again_button"),
+      ) {
+        Text(
+          text = "Play Again",
+          color = CrispWhite,
+          style = MaterialTheme.typography.labelLarge,
+        )
       }
     },
     confirmButton = {
       Button(
-        onClick = onBackToDashboard,
+        onClick = onBackToHome,
         colors = ButtonDefaults.buttonColors(
           containerColor = NaijaGold,
           contentColor = RoyalPurpleDeep,
@@ -611,7 +599,7 @@ private fun MatchOutcomeDialog(
         modifier = Modifier.testTag("outcome_back_dashboard_button"),
       ) {
         Text(
-          text = "Back To Dashboard",
+          text = "Back To Home",
           style = MaterialTheme.typography.labelLarge,
         )
       }

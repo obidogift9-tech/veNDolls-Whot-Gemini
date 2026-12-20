@@ -49,40 +49,25 @@ data class WhotCard(
   }
 }
 
+object FunModeCoins {
+  const val STARTING_COINS = 500
+  const val WIN_REWARD = 50
+  const val DRAW_REWARD = 20
+  const val LOSS_REWARD = 0
+  const val REWARDED_AD_COINS = 100
+
+  fun rewardForResult(result: MatchResult): Int = when (result) {
+    MatchResult.PLAYER_WIN -> WIN_REWARD
+    MatchResult.DRAW -> DRAW_REWARD
+    MatchResult.HOUSE_WIN -> LOSS_REWARD
+  }
+}
+
 data class PlayerStats(
   val wins: Int = 0,
   val games: Int = 0,
-  val balance: Int = 0,
-  val ownerEarnings: Int = 0,
+  val coins: Int = FunModeCoins.STARTING_COINS,
 )
-
-data class UserAccount(
-  val fullName: String,
-  val phone: String,
-  val pinHash: String,
-  val playerId: String,
-  val wins: Int = 0,
-  val games: Int = 0,
-  val balance: Int = 0,
-  val ownerEarnings: Int = 0,
-  val verifiedRefs: Set<String> = emptySet(),
-)
-
-data class AuthState(
-  val isLoaded: Boolean = false,
-  val hasRegisteredAccount: Boolean = false,
-  val isLoggedIn: Boolean = false,
-  val currentAccount: UserAccount? = null,
-)
-
-data class StakeTier(
-  val amount: Int,
-) {
-  val pot: Int get() = amount * 2
-  val ownerCommission: Int get() = (pot * 0.1).toInt()
-  val winnerPayout: Int get() = (pot * 0.9).toInt()
-  val isFree: Boolean get() = amount == 0
-}
 
 data class LeaderboardPlayer(
   val rankLabel: String,
@@ -95,65 +80,4 @@ enum class MatchResult {
   PLAYER_WIN,
   HOUSE_WIN,
   DRAW,
-}
-
-data class MatchSettlement(
-  val pot: Int,
-  val playerPayout: Int,
-  val ownerEarningsAdded: Int,
-  val nextBalance: Int,
-  val nextOwnerEarnings: Int,
-) {
-  companion object {
-    fun calculate(
-      currentBalance: Int,
-      currentOwnerEarnings: Int,
-      stake: Int,
-      result: MatchResult,
-    ): MatchSettlement {
-      if (stake <= 0) {
-        return MatchSettlement(
-          pot = 0,
-          playerPayout = 0,
-          ownerEarningsAdded = 0,
-          nextBalance = currentBalance,
-          nextOwnerEarnings = currentOwnerEarnings,
-        )
-      }
-      val pot = stake * 2
-      return when (result) {
-        MatchResult.PLAYER_WIN -> {
-          val ownerShare = (pot * 0.1).toInt()
-          val playerGets = pot - ownerShare
-          val balAfterStake = (currentBalance - stake).coerceAtLeast(0)
-          MatchSettlement(
-            pot = pot,
-            playerPayout = playerGets,
-            ownerEarningsAdded = ownerShare,
-            nextBalance = balAfterStake + playerGets,
-            nextOwnerEarnings = currentOwnerEarnings + ownerShare,
-          )
-        }
-        MatchResult.HOUSE_WIN -> {
-          val balAfterStake = (currentBalance - stake).coerceAtLeast(0)
-          MatchSettlement(
-            pot = pot,
-            playerPayout = 0,
-            ownerEarningsAdded = pot,
-            nextBalance = balAfterStake,
-            nextOwnerEarnings = currentOwnerEarnings + pot,
-          )
-        }
-        MatchResult.DRAW -> {
-          MatchSettlement(
-            pot = pot,
-            playerPayout = stake,
-            ownerEarningsAdded = 0,
-            nextBalance = currentBalance,
-            nextOwnerEarnings = currentOwnerEarnings,
-          )
-        }
-      }
-    }
-  }
 }

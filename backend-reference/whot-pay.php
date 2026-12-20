@@ -80,6 +80,26 @@ function maskAccountLast4(string $accountNumber): string {
     return str_repeat('*', max(6, strlen($digits) - 4)) . substr($digits, -4);
 }
 
+function sanitizeSafePaystackMessage(string $rawMsg, string $secretKey, string $accountNumber = ''): string {
+    $clean = trim(strip_tags($rawMsg));
+    if ($clean === '') {
+        return '';
+    }
+    if ($secretKey !== '') {
+        $clean = str_replace($secretKey, '[redacted]', $clean);
+    }
+    $clean = preg_replace('/\b[sp]k_(live|test)_[A-Za-z0-9_]+\b/i', '[redacted]', $clean) ?? $clean;
+    if ($accountNumber !== '') {
+        $clean = str_replace($accountNumber, maskAccountLast4($accountNumber), $clean);
+    }
+    $clean = preg_replace_callback('/\b\d{10}\b/', function (array $m): string {
+        return maskAccountLast4($m[0]);
+    }, $clean) ?? $clean;
+    $clean = preg_replace('/[\r\n\t]+/', ' ', $clean) ?? $clean;
+    $clean = preg_replace('/\s{2,}/', ' ', $clean) ?? $clean;
+    return substr(trim($clean), 0, 260);
+}
+
 function ensureProtectedDataDir(): string {
     $baseDir = is_writable(__DIR__) ? __DIR__ : rtrim(sys_get_temp_dir(), '/\\');
     $dataDir = $baseDir . '/.whot_data';
@@ -130,6 +150,7 @@ function emptyStore(): array {
         'withdrawals' => [],
         'transferLogs' => [],
         'recipients' => [],
+        'debitedWithdrawRefs' => [],
         'earnings' => [],
     ];
 }
@@ -223,25 +244,32 @@ function callPaystack(string $method, string $url, string $paymentKey, ?array $b
     return ['ok' => true, 'httpCode' => $httpCode, 'data' => $decoded, 'error' => ''];
 }
 
-function loadPaystackBanks(string $paymentKey): array {
+function loadPaystackBanks(string $paymentKey, bool $forceRefresh = false): array {
     $cachePath = ensureProtectedDataDir() . '/paystack_banks.json';
-    if (is_file($cachePath) && (time() - (int)@filemtime($cachePath)) < 43200) {
+    if (!$forceRefresh && is_file($cachePath) && (time() - (int)@filemtime($cachePath)) < 21600) {
         $cached = json_decode((string)@file_get_contents($cachePath), true);
         if (is_array($cached) && count($cached) > 5) {
-            return $cached;
+            return ['ok' => true, 'banks' => $cached, 'error' => ''];
         }
     }
+
     $res = callPaystack('GET', 'https://api.paystack.co/bank?country=nigeria&use_cursor=false', $paymentKey);
-    $list = ($res['ok'] && is_array($res['data']['data'] ?? null)) ? $res['data']['data'] : [];
+    $psData = $res['data'];
+    $list = ($res['ok'] && !empty($psData['status']) && is_array($psData['data'] ?? null)) ? $psData['data'] : [];
     if (!empty($list)) {
         @file_put_contents($cachePath, json_encode($list, JSON_UNESCAPED_SLASHES), LOCK_EX);
         @chmod($cachePath, 0600);
-        return $list;
+        return ['ok' => true, 'banks' => $list, 'error' => ''];
     }
-    return [];
+
+    $psMsg = (is_array($psData) && is_string($psData['message'] ?? null)) ? trim($psData['message']) : '';
+    $err = $psMsg !== ''
+        ? $psMsg
+        : ($res['error'] !== '' ? $res['error'] : ('HTTP ' . (int)$res['httpCode']));
+    return ['ok' => false, 'banks' => [], 'error' => $err];
 }
 
-function resolveNigerianBankCode(string $bankNameInput, string $paymentKey): ?array {
+function matchBankFromPaystackList(string $bankNameInput, array $banks): ?array {
     $needle = strtolower(trim(preg_replace('/\s+/', ' ', $bankNameInput) ?? ''));
     if ($needle === '') return null;
 
@@ -280,61 +308,70 @@ function resolveNigerianBankCode(string $bankNameInput, string $paymentKey): ?ar
         }
     }
 
-    $banks = loadPaystackBanks($paymentKey);
+    $activeBanks = [];
     foreach ($banks as $bank) {
         if (!is_array($bank)) continue;
-        $bName = strtolower((string)($bank['name'] ?? ''));
-        $bSlug = strtolower((string)($bank['slug'] ?? ''));
+        if (!empty($bank['is_deleted'])) continue;
+        if (isset($bank['active']) && $bank['active'] === false) continue;
         $bCode = trim((string)($bank['code'] ?? ''));
         if ($bCode === '') continue;
+        $activeBanks[] = $bank;
+    }
+
+    foreach ($activeBanks as $bank) {
+        $bName = strtolower(trim((string)($bank['name'] ?? '')));
+        $bSlug = strtolower(trim((string)($bank['slug'] ?? '')));
+        $bCode = trim((string)$bank['code']);
+        $bType = strtolower(trim((string)($bank['type'] ?? 'nuban')));
+        if ($bType !== 'nuban' && $bType !== 'mobile_money') {
+            $bType = 'nuban';
+        }
         if ($bName === $needle || $bSlug === $needle) {
-            return ['code' => $bCode, 'name' => (string)$bank['name']];
+            return ['code' => $bCode, 'name' => (string)$bank['name'], 'type' => $bType];
         }
     }
-    foreach ($banks as $bank) {
-        if (!is_array($bank)) continue;
-        $bName = strtolower((string)($bank['name'] ?? ''));
-        $bSlug = strtolower((string)($bank['slug'] ?? ''));
-        $bCode = trim((string)($bank['code'] ?? ''));
-        if ($bCode === '') continue;
+
+    foreach ($activeBanks as $bank) {
+        $bName = strtolower(trim((string)($bank['name'] ?? '')));
+        $bSlug = strtolower(trim((string)($bank['slug'] ?? '')));
+        $bCode = trim((string)$bank['code']);
+        $bType = strtolower(trim((string)($bank['type'] ?? 'nuban')));
+        if ($bType !== 'nuban' && $bType !== 'mobile_money') {
+            $bType = 'nuban';
+        }
         foreach ($searchTerms as $term) {
             if ($term !== '' && (strpos($bName, $term) !== false || strpos($bSlug, $term) !== false)) {
-                return ['code' => $bCode, 'name' => (string)$bank['name']];
+                return ['code' => $bCode, 'name' => (string)$bank['name'], 'type' => $bType];
             }
         }
     }
 
-    $fallbackCodes = [
-        'opay' => ['code' => '999992', 'name' => 'OPay'],
-        'palmpay' => ['code' => '999991', 'name' => 'PalmPay'],
-        'moniepoint' => ['code' => '50515', 'name' => 'Moniepoint MFB'],
-        'kuda' => ['code' => '50211', 'name' => 'Kuda Bank'],
-        'gtbank' => ['code' => '058', 'name' => 'Guaranty Trust Bank'],
-        'gtb' => ['code' => '058', 'name' => 'Guaranty Trust Bank'],
-        'access' => ['code' => '044', 'name' => 'Access Bank'],
-        'zenith' => ['code' => '057', 'name' => 'Zenith Bank'],
-        'uba' => ['code' => '033', 'name' => 'United Bank For Africa'],
-        'first bank' => ['code' => '011', 'name' => 'First Bank of Nigeria'],
-        'firstbank' => ['code' => '011', 'name' => 'First Bank of Nigeria'],
-        'fidelity' => ['code' => '070', 'name' => 'Fidelity Bank'],
-        'fcmb' => ['code' => '214', 'name' => 'FCMB'],
-        'union' => ['code' => '032', 'name' => 'Union Bank of Nigeria'],
-        'sterling' => ['code' => '232', 'name' => 'Sterling Bank'],
-        'stanbic' => ['code' => '221', 'name' => 'Stanbic IBTC Bank'],
-        'wema' => ['code' => '035', 'name' => 'Wema Bank'],
-        'polaris' => ['code' => '076', 'name' => 'Polaris Bank'],
-        'ecobank' => ['code' => '050', 'name' => 'Ecobank Nigeria'],
-        'keystone' => ['code' => '082', 'name' => 'Keystone Bank'],
-        'jaiz' => ['code' => '301', 'name' => 'Jaiz Bank'],
-        'providus' => ['code' => '101', 'name' => 'Providus Bank'],
-    ];
-    foreach ($fallbackCodes as $key => $info) {
-        if (strpos($needle, $key) !== false) {
-            return $info;
-        }
+    return null;
+}
+
+function resolveNigerianBankCode(string $bankNameInput, string $paymentKey): array {
+    $bankResult = loadPaystackBanks($paymentKey, false);
+    if (!$bankResult['ok']) {
+        return ['ok' => false, 'bank' => null, 'error' => 'Could not load Paystack bank list: ' . $bankResult['error']];
     }
 
-    return null;
+    $matched = matchBankFromPaystackList($bankNameInput, $bankResult['banks']);
+    if ($matched !== null) {
+        return ['ok' => true, 'bank' => $matched, 'error' => ''];
+    }
+
+    // Refresh live bank list once in case cached bank list was stale
+    $freshResult = loadPaystackBanks($paymentKey, true);
+    if (!$freshResult['ok']) {
+        return ['ok' => false, 'bank' => null, 'error' => 'Could not load Paystack bank list: ' . $freshResult['error']];
+    }
+
+    $freshMatched = matchBankFromPaystackList($bankNameInput, $freshResult['banks']);
+    if ($freshMatched !== null) {
+        return ['ok' => true, 'bank' => $freshMatched, 'error' => ''];
+    }
+
+    return ['ok' => false, 'bank' => null, 'error' => 'Bank "' . sanitizeText($bankNameInput, 40) . '" was not found in Paystack Nigerian bank list.'];
 }
 
 function recordTransferLog(
@@ -692,19 +729,23 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
         ], 400);
     }
 
-    $bankInfo = resolveNigerianBankCode($bankNameInput, $trimmedKey);
-    if ($bankInfo === null) {
+    $bankResolution = resolveNigerianBankCode($bankNameInput, $trimmedKey);
+    if (!$bankResolution['ok'] || !is_array($bankResolution['bank'])) {
+        $safeBankErr = sanitizeSafePaystackMessage((string)$bankResolution['error'], $trimmedKey, $accountNumber);
+        $errMsg = 'Recipient failed: ' . ($safeBankErr !== '' ? $safeBankErr : 'Bank name not found in Paystack bank list.');
         respondJson([
             'ok' => false,
             'accepted' => false,
             'success' => false,
             'debitedAmount' => 0,
-            'status' => 'invalid_bank',
-            'message' => 'Bank name not recognized. Check Bank Name and try again.',
+            'status' => 'recipient_failed',
+            'message' => $errMsg,
         ], 400);
     }
 
+    $bankInfo = $bankResolution['bank'];
     $bankCode = $bankInfo['code'];
+    $recipientType = (string)($bankInfo['type'] ?? 'nuban');
     $resolvedBankName = $bankNameInput !== '' ? $bankNameInput : $bankInfo['name'];
     $playerName = $fullName !== '' ? $fullName : (string)($playerRecord['name'] ?? $accountName);
     $playerPhone = $phone !== '' ? $phone : (string)($playerRecord['phone'] ?? '');
@@ -719,21 +760,28 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
         if (!empty($resolvePs['status']) && !empty($resolvePs['data']['account_name'])) {
             $resolvedAccountName = sanitizeText((string)$resolvePs['data']['account_name'], 80);
         } elseif (($resolveRes['httpCode'] === 422 || $resolveRes['httpCode'] === 400) && isset($resolvePs['status']) && $resolvePs['status'] === false) {
-            recordTransferLog($store, $playerId, $playerName, $playerPhone, $amount, $resolvedBankName, $accountNumber, 'Failed', $transferRef, 'Wrong account number');
-            saveWalletStore($store);
-            respondJson([
-                'ok' => false,
-                'accepted' => false,
-                'success' => false,
-                'debitedAmount' => 0,
-                'status' => 'invalid_account',
-                'message' => 'Wrong account number',
-            ], 400);
+            $rawResolveMsg = is_string($resolvePs['message'] ?? null) ? $resolvePs['message'] : '';
+            $isLimitError = stripos($rawResolveMsg, 'limit') !== false || stripos($rawResolveMsg, 'unavailable') !== false;
+            if (!$isLimitError) {
+                $safeResolveMsg = sanitizeSafePaystackMessage($rawResolveMsg, $trimmedKey, $accountNumber);
+                $errMsg = 'Recipient failed: ' . ($safeResolveMsg !== '' ? $safeResolveMsg : 'Could not verify account number with bank.');
+                recordTransferLog($store, $playerId, $playerName, $playerPhone, $amount, $resolvedBankName, $accountNumber, 'Failed', $transferRef, $errMsg);
+                saveWalletStore($store);
+                respondJson([
+                    'ok' => false,
+                    'accepted' => false,
+                    'success' => false,
+                    'debitedAmount' => 0,
+                    'status' => 'recipient_failed',
+                    'message' => $errMsg,
+                ], 400);
+            }
         }
     }
 
-    // Create or reuse Transfer Recipient
-    $recipientKey = $bankCode . '_' . $accountNumber;
+    // Create or reuse Transfer Recipient (scoped by hashed key prefix so test/live keys never collide)
+    $keyScope = substr(sha1($trimmedKey), 0, 8);
+    $recipientKey = $keyScope . '_' . $bankCode . '_' . $accountNumber;
     $recipientCode = (string)($store['recipients'][$recipientKey] ?? '');
 
     if ($recipientCode === '') {
@@ -742,7 +790,7 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
             'https://api.paystack.co/transferrecipient',
             $trimmedKey,
             [
-                'type' => 'nuban',
+                'type' => $recipientType,
                 'name' => $resolvedAccountName,
                 'account_number' => $accountNumber,
                 'bank_code' => $bankCode,
@@ -753,9 +801,14 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
         $recipientCode = is_array($recPs) ? (string)($recPs['data']['recipient_code'] ?? '') : '';
 
         if (!$recRes['ok'] || empty($recPs['status']) || $recipientCode === '') {
-            $recMsg = is_array($recPs) && is_string($recPs['message'] ?? null) ? trim($recPs['message']) : '';
-            $isAccountErr = stripos($recMsg, 'account') !== false || stripos($recMsg, 'resolve') !== false || stripos($recMsg, 'invalid') !== false;
-            $errMsg = $isAccountErr ? 'Wrong account number' : 'Transfer failed, money returned to Balance';
+            $rawRecMsg = is_array($recPs) && is_string($recPs['message'] ?? null) ? trim($recPs['message']) : '';
+            if ($rawRecMsg === '' && $recRes['error'] !== '') {
+                $rawRecMsg = 'Network error (' . $recRes['error'] . ')';
+            } elseif ($rawRecMsg === '') {
+                $rawRecMsg = 'Rejected with HTTP ' . (int)$recRes['httpCode'];
+            }
+            $safeRecMsg = sanitizeSafePaystackMessage($rawRecMsg, $trimmedKey, $accountNumber);
+            $errMsg = 'Recipient failed: ' . ($safeRecMsg !== '' ? $safeRecMsg : 'Unable to create transfer recipient.');
             recordTransferLog($store, $playerId, $playerName, $playerPhone, $amount, $resolvedBankName, $accountNumber, 'Failed', $transferRef, $errMsg);
             saveWalletStore($store);
             respondJson([
@@ -763,7 +816,7 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
                 'accepted' => false,
                 'success' => false,
                 'debitedAmount' => 0,
-                'status' => 'failed',
+                'status' => 'recipient_failed',
                 'message' => $errMsg,
             ], 400);
         }
@@ -788,22 +841,31 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
     $trPs = $transferRes['data'];
     $trData = (is_array($trPs) && is_array($trPs['data'] ?? null)) ? $trPs['data'] : [];
     $trStatus = strtolower((string)($trData['status'] ?? ''));
-    $trMessage = is_array($trPs) && is_string($trPs['message'] ?? null) ? trim($trPs['message']) : '';
+    $rawTrMsg = is_array($trPs) && is_string($trPs['message'] ?? null) ? trim($trPs['message']) : '';
+    if ($rawTrMsg === '' && is_string($trData['gateway_response'] ?? null)) {
+        $rawTrMsg = trim((string)$trData['gateway_response']);
+    }
     $returnedRef = (string)($trData['reference'] ?? $transferRef);
     $transferCode = (string)($trData['transfer_code'] ?? '');
 
     if ($transferRes['ok'] && !empty($trPs['status']) && in_array($trStatus, ['success', 'pending', 'queued', 'received'], true)) {
         $finalStatusLabel = $trStatus === 'success' ? 'Paid' : 'Processing';
-        $nextBalance = max(0, $serverBalance - $amount);
-        upsertPlayerRecord($store, $playerId, $playerName, $playerPhone, null, null, $nextBalance, null);
-        recordTransferLog($store, $playerId, $playerName, $playerPhone, $amount, $resolvedBankName, $accountNumber, $finalStatusLabel, $returnedRef);
-        saveWalletStore($store);
+        $debitedNow = 0;
+        $nextBalance = $serverBalance;
+        if (empty($store['debitedWithdrawRefs'][$returnedRef])) {
+            $store['debitedWithdrawRefs'][$returnedRef] = $amount;
+            $debitedNow = $amount;
+            $nextBalance = max(0, $serverBalance - $amount);
+            upsertPlayerRecord($store, $playerId, $playerName, $playerPhone, null, null, $nextBalance, null);
+            recordTransferLog($store, $playerId, $playerName, $playerPhone, $amount, $resolvedBankName, $accountNumber, $finalStatusLabel, $returnedRef);
+            saveWalletStore($store);
+        }
 
         respondJson([
             'ok' => true,
             'accepted' => true,
             'success' => true,
-            'debitedAmount' => $amount,
+            'debitedAmount' => $debitedNow,
             'balance' => $nextBalance,
             'reference' => $returnedRef,
             'transferCode' => $transferCode,
@@ -812,13 +874,20 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
         ]);
     }
 
-    $isInsufficientProvider = stripos($trMessage, 'balance') !== false
-        || stripos($trMessage, 'insufficient') !== false
-        || stripos($trMessage, 'not enough') !== false;
+    if (stripos($rawTrMsg, 'recipient') !== false) {
+        unset($store['recipients'][$recipientKey]);
+    }
 
-    $failureMessage = $isInsufficientProvider
-        ? 'Insufficient funds, try later'
-        : 'Transfer failed, money returned to Balance';
+    if ($rawTrMsg === '' && $trStatus === 'otp') {
+        $rawTrMsg = 'Transfer OTP is enabled on your Paystack account and blocked automatic payout.';
+    } elseif ($rawTrMsg === '' && $transferRes['error'] !== '') {
+        $rawTrMsg = 'Network error (' . $transferRes['error'] . ')';
+    } elseif ($rawTrMsg === '') {
+        $rawTrMsg = 'Rejected with HTTP ' . (int)$transferRes['httpCode'];
+    }
+
+    $safeTrMsg = sanitizeSafePaystackMessage($rawTrMsg, $trimmedKey, $accountNumber);
+    $failureMessage = 'Transfer failed: ' . ($safeTrMsg !== '' ? $safeTrMsg : 'Provider rejected transfer.');
 
     recordTransferLog($store, $playerId, $playerName, $playerPhone, $amount, $resolvedBankName, $accountNumber, 'Failed', $returnedRef, $failureMessage);
     saveWalletStore($store);
@@ -829,7 +898,7 @@ if ($action === 'withdraw-auto' || $action === 'withdraw') {
         'success' => false,
         'debitedAmount' => 0,
         'reference' => $returnedRef,
-        'status' => $isInsufficientProvider ? 'insufficient_provider_funds' : 'failed',
+        'status' => 'transfer_failed',
         'message' => $failureMessage,
     ], 400);
 }

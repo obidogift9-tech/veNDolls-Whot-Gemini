@@ -147,11 +147,13 @@ fun RulesScreen(
             }
           }
 
-          RuleSectionCard(title = "STAKES & COMMISSION") {
+          RuleSectionCard(title = "VIRTUAL COINS (FUN MODE)") {
             Text(
-              text = "Stake ₦100 - Pot ₦200 - Owner 10% ₦20 - Winner ₦180\n" +
-                "Stake ₦500 - Pot ₦1,000 - Owner 10% ₦100 - Winner ₦900\n" +
-                "Owner Commission 10% for ALL games.",
+              text = "Start with 500 free virtual coins.\n" +
+                "Win a game: +50 virtual coins.\n" +
+                "Draw game: +20 virtual coins.\n" +
+                "Watch an optional ad on Home: +100 free virtual coins.\n\n" +
+                "Virtual coins have no real money value and are for entertainment only.",
               style = MaterialTheme.typography.bodyMedium,
               color = NaijaGoldSoft,
             )
