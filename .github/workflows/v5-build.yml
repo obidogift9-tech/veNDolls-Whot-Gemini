@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - v5-check
+    paths:
+      - 'veNDolls-Whot-corrected-source-v6.zip'
 
 permissions:
   contents: read
@@ -23,30 +25,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract v5 source ZIP
+      - name: Extract v6 source ZIP
         shell: bash
         run: |
           set -euo pipefail
 
-          ZIP="$(find . -maxdepth 1 -type f -name '*corrected-source*v5*.zip' -print -quit)"
+          ZIP="./veNDolls-Whot-corrected-source-v6.zip"
 
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: v5 source ZIP not found."
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: Exact v6 source ZIP not found at repository root."
             exit 1
           fi
 
-          mkdir -p v5src
-          unzip -q "$ZIP" -d v5src
+          mkdir -p v6src
+          unzip -q "$ZIP" -d v6src
 
-          echo "Extracted v5 source."
-          find v5src -type f -name gradlew -print
+          echo "Extracted v6 source."
+          find v6src -type f -name gradlew -print
 
       - name: Generate standard Android debug keystore
         shell: bash
         run: |
           set -euo pipefail
 
-          GRADLEW="$(find v5src -type f -name gradlew -print -quit)"
+          GRADLEW="$(find v6src -type f -name gradlew -print -quit)"
 
           if [ -z "$GRADLEW" ]; then
             echo "ERROR: Gradle wrapper not found."
@@ -83,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          GRADLEW="$(find v5src -type f -name gradlew -print -quit)"
+          GRADLEW="$(find v6src -type f -name gradlew -print -quit)"
           PROJECT_DIR="$(dirname "$GRADLEW")"
 
           cd "$PROJECT_DIR"
@@ -104,6 +106,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: veNDolls-Whot-v5-debug-apk
-          path: v5src/**/build/outputs/apk/debug/*.apk
+          name: veNDolls-Whot-v6-debug-apk
+          path: v6src/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
