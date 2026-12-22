@@ -1,4 +1,3 @@
-
 name: v5-build
 
 on:
@@ -6,7 +5,7 @@ on:
     branches:
       - v5-check
     paths:
-      - 'veNDolls-Whot-corrected-source-v6.zip'
+      - 'veNDolls-Whot-corrected-source-v7.zip'
 
 permissions:
   contents: read
@@ -25,30 +24,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract v6 source ZIP
+      - name: Extract v7 source ZIP
         shell: bash
         run: |
           set -euo pipefail
 
-          ZIP="./veNDolls-Whot-corrected-source-v6.zip"
+          ZIP="./veNDolls-Whot-corrected-source-v7.zip"
 
           if [ ! -f "$ZIP" ]; then
-            echo "ERROR: Exact v6 source ZIP not found at repository root."
+            echo "ERROR: Exact v7 source ZIP not found at repository root."
             exit 1
           fi
 
-          mkdir -p v6src
-          unzip -q "$ZIP" -d v6src
+          mkdir -p v7src
+          unzip -q "$ZIP" -d v7src
 
-          echo "Extracted v6 source."
-          find v6src -type f -name gradlew -print
+          echo "Extracted v7 source."
+          find v7src -type f -name gradlew -print
 
       - name: Generate standard Android debug keystore
         shell: bash
         run: |
           set -euo pipefail
 
-          GRADLEW="$(find v6src -type f -name gradlew -print -quit)"
+          GRADLEW="$(find v7src -type f -name gradlew -print -quit)"
 
           if [ -z "$GRADLEW" ]; then
             echo "ERROR: Gradle wrapper not found."
@@ -85,27 +84,16 @@ jobs:
         run: |
           set -euo pipefail
 
-          GRADLEW="$(find v6src -type f -name gradlew -print -quit)"
+          GRADLEW="$(find v7src -type f -name gradlew -print -quit)"
           PROJECT_DIR="$(dirname "$GRADLEW")"
 
           cd "$PROJECT_DIR"
-          chmod +x gradlew
-
+          chmod +x ./gradlew
           ./gradlew testDebugUnitTest assembleDebug --stacktrace
 
-          APK="$(find . -type f -path '*/build/outputs/apk/debug/*.apk' -print -quit)"
-
-          if [ -z "$APK" ]; then
-            echo "ERROR: Debug APK was not generated."
-            exit 1
-          fi
-
-          echo "DEBUG APK GENERATED: $APK"
-
       - name: Upload debug APK
-        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: veNDolls-Whot-v6-debug-apk
-          path: v6src/**/build/outputs/apk/debug/*.apk
+          name: veNDolls-Whot-v7-debug-apk
+          path: '**/app/build/outputs/apk/debug/app-debug.apk'
           if-no-files-found: error
