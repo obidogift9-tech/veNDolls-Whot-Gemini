@@ -6,7 +6,7 @@ on:
       - v5-check
     paths:
       - '.github/workflows/v5-build.yml'
-      - 'naija-hustle-fix-v11.zip'
+      - 'naija-hustle-fix-v12.zip'
   workflow_dispatch:
 
 jobs:
@@ -37,6 +37,9 @@ jobs:
       - name: Overlay v11 compile fix
         run: unzip -o naija-hustle-fix-v11.zip
 
+      - name: Overlay v12 movement and camera fix
+        run: unzip -o naija-hustle-fix-v12.zip
+
       - name: Create debug keystore
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
@@ -48,11 +51,11 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Upload v11 debug APK
+      - name: Upload v12 debug APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: veNDolls-Whot-v11-debug-apk
+          name: veNDolls-Whot-v12-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: warn
 
