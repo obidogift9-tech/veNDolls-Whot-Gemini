@@ -1,3 +1,4 @@
+
 name: v5-build
 
 on:
@@ -30,18 +31,17 @@ jobs:
           ZIP="$(find . -maxdepth 1 -type f -name '*corrected-source*v5*.zip' -print -quit)"
 
           if [ -z "$ZIP" ]; then
-            echo "ERROR: v5 source ZIP was not found in the repository root."
+            echo "ERROR: v5 source ZIP not found."
             exit 1
           fi
 
-          echo "Found source archive: $ZIP"
           mkdir -p v5src
           unzip -q "$ZIP" -d v5src
 
-          echo "Extracted source. Gradle wrapper candidates:"
+          echo "Extracted v5 source."
           find v5src -type f -name gradlew -print
 
-      - name: Run unit tests and build debug APK
+      - name: Generate standard Android debug keystore
         shell: bash
         run: |
           set -euo pipefail
@@ -49,24 +49,52 @@ jobs:
           GRADLEW="$(find v5src -type f -name gradlew -print -quit)"
 
           if [ -z "$GRADLEW" ]; then
-            echo "ERROR: Gradle wrapper gradlew was not found."
+            echo "ERROR: Gradle wrapper not found."
             exit 1
           fi
 
-          echo "Using Gradle wrapper: $GRADLEW"
           PROJECT_DIR="$(dirname "$GRADLEW")"
+          KEYSTORE="$PROJECT_DIR/debug.keystore"
+
+          echo "Expected debug keystore path: $KEYSTORE"
+
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE" \
+            -storetype JKS \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -noprompt
+
+          keytool -list \
+            -keystore "$KEYSTORE" \
+            -storepass android \
+            -alias androiddebugkey
+
+          test -f "$KEYSTORE"
+          echo "DEBUG KEYSTORE GENERATED AND VERIFIED."
+
+      - name: Run unit tests and build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          GRADLEW="$(find v5src -type f -name gradlew -print -quit)"
+          PROJECT_DIR="$(dirname "$GRADLEW")"
+
           cd "$PROJECT_DIR"
-
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug --stacktrace
 
-          echo "Checking for generated debug APK..."
-          find . -type f -path '*/build/outputs/apk/debug/*.apk' -print
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace
 
           APK="$(find . -type f -path '*/build/outputs/apk/debug/*.apk' -print -quit)"
 
           if [ -z "$APK" ]; then
-            echo "ERROR: Build finished but no debug APK was found."
+            echo "ERROR: Debug APK was not generated."
             exit 1
           fi
 
