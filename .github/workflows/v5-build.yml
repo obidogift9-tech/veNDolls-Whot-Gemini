@@ -1,4 +1,4 @@
-name: veNDolls-Whot v8 verification
+name: veNDolls-Whot v9 verification
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
       - v5-check
     paths:
       - '.github/workflows/v5-build.yml'
-      - 'veNDolls-Whot-corrected-source-v8.zip'
+      - 'naija-hustle-fix-v9.zip'
 
 permissions:
   contents: read
@@ -35,11 +35,23 @@ jobs:
           test -f "$ZIP_FILE"
           mkdir -p "${GITHUB_WORKSPACE}/v8src"
           unzip -q "$ZIP_FILE" -d "${GITHUB_WORKSPACE}/v8src"
-          PROJECT_DIR="$(find "${GITHUB_WORKSPACE}/v8src" -type f -name gradlew -print -quit | xargs -r dirname)"
+          PROJECT_DIR="$(find "${GITHUB_WORKSPACE}/v8src" -type f -name gradlew -printf '%h\n' | head -n 1)"
           test -n "$PROJECT_DIR"
           test -f "$PROJECT_DIR/gradlew"
           chmod +x "$PROJECT_DIR/gradlew"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project dir: $PROJECT_DIR"
+
+      - name: Apply Naija Hustle fix v9
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIX_FILE="${GITHUB_WORKSPACE}/naija-hustle-fix-v9.zip"
+          test -f "$FIX_FILE"
+          echo "Fix ZIP contents:"
+          unzip -l "$FIX_FILE"
+          unzip -o "$FIX_FILE" -d "$PROJECT_DIR"
+          echo "Fix applied to: $PROJECT_DIR"
 
       - name: Generate standard Android debug keystore
         shell: bash
@@ -63,11 +75,11 @@ jobs:
           cd "$PROJECT_DIR"
           ./gradlew assembleDebug --stacktrace
 
-      - name: Upload v8 debug APK
+      - name: Upload v9 debug APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: veNDolls-Whot-v8-debug-apk
+          name: veNDolls-Whot-v9-debug-apk
           path: v8src/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -79,23 +91,12 @@ jobs:
           cd "$PROJECT_DIR"
           set +e
           ./gradlew testDebugUnitTest --stacktrace
-          TEST_STATUS=$?
+          TEST_EXIT=$?
           set -e
-          echo "===== COMPLETE UNIT TEST XML REPORTS ====="
-          while IFS= read -r -d '' REPORT; do
-            echo "===== BEGIN: $REPORT ====="
-            cat "$REPORT"
+          echo "Unit test exit code: $TEST_EXIT"
+          find . -path '*/build/test-results/*' -name '*.xml' -print | while read -r f; do
+            echo "===== $f ====="
+            cat "$f"
             echo
-            echo "===== END: $REPORT ====="
-          done < <(find . -path '*/build/test-results/testDebugUnitTest/*.xml' -print0 | sort -z)
-          echo "===== END OF UNIT TEST XML REPORTS ====="
-          exit "$TEST_STATUS"
-
-      - name: Upload unit test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: veNDolls-Whot-v8-unit-test-reports
-          path: v8src/**/build/test-results/testDebugUnitTest/*.xml
-          if-no-files-found: warn
-          retention-days: 14
+          done
+          exit $TEST_EXIT
