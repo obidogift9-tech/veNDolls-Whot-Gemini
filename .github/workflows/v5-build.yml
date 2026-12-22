@@ -1,3 +1,4 @@
+
 name: v5-build
 
 on:
@@ -5,6 +6,7 @@ on:
     branches:
       - v5-check
     paths:
+      - '.github/workflows/v5-build.yml'
       - 'veNDolls-Whot-corrected-source-v7.zip'
 
 permissions:
@@ -32,7 +34,7 @@ jobs:
           ZIP="./veNDolls-Whot-corrected-source-v7.zip"
 
           if [ ! -f "$ZIP" ]; then
-            echo "ERROR: Exact v7 source ZIP not found at repository root."
+            echo "ERROR: Exact v7 source ZIP not found."
             exit 1
           fi
 
@@ -79,7 +81,53 @@ jobs:
           test -f "$KEYSTORE"
           echo "DEBUG KEYSTORE GENERATED AND VERIFIED."
 
-      - name: Run unit tests and build debug APK
+      - name: Run unit tests and print complete XML reports
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          GRADLEW="$(find v7src -type f -name gradlew -print -quit)"
+
+          if [ -z "$GRADLEW" ]; then
+            echo "ERROR: Gradle wrapper not found."
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$GRADLEW")"
+          cd "$PROJECT_DIR"
+
+          chmod +x gradlew
+
+          set +e
+          ./gradlew testDebugUnitTest --stacktrace
+          TEST_STATUS=$?
+          set -e
+
+          echo ""
+          echo "=========================================="
+          echo "COMPLETE UNIT TEST XML REPORTS"
+          echo "=========================================="
+
+          REPORT_COUNT=0
+
+          while IFS= read -r REPORT; do
+            REPORT_COUNT=$((REPORT_COUNT + 1))
+            echo ""
+            echo "========== REPORT: $REPORT =========="
+            cat "$REPORT"
+            echo ""
+          done < <(find . -type f -path '*/build/test-results/testDebugUnitTest/*.xml' -print)
+
+          echo ""
+          echo "Total XML reports found: $REPORT_COUNT"
+          echo "Gradle test exit code: $TEST_STATUS"
+
+          if [ "$TEST_STATUS" -ne 0 ]; then
+            echo "ERROR: Unit tests failed. See complete XML reports above."
+            exit "$TEST_STATUS"
+          fi
+
+      - name: Build debug APK
         shell: bash
         run: |
           set -euo pipefail
@@ -88,12 +136,31 @@ jobs:
           PROJECT_DIR="$(dirname "$GRADLEW")"
 
           cd "$PROJECT_DIR"
-          chmod +x ./gradlew
-          ./gradlew testDebugUnitTest assembleDebug --stacktrace
+          chmod +x gradlew
+
+          ./gradlew assembleDebug --stacktrace
+
+          APK="$(find . -type f -path '*/build/outputs/apk/debug/*.apk' -print -quit)"
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: Debug APK was not generated."
+            exit 1
+          fi
+
+          echo "DEBUG APK GENERATED: $APK"
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: veNDolls-Whot-v7-unit-test-reports
+          path: v7src/**/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
 
       - name: Upload debug APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: veNDolls-Whot-v7-debug-apk
-          path: '**/app/build/outputs/apk/debug/app-debug.apk'
+          path: v7src/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
