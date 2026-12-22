@@ -1,4 +1,3 @@
-
 name: veNDolls-Whot v8 verification
 
 on:
@@ -57,6 +56,22 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
+      - name: Assemble debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload v8 debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: veNDolls-Whot-v8-debug-apk
+          path: v8src/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Run unit tests and print complete XML reports
         shell: bash
         run: |
@@ -72,7 +87,7 @@ jobs:
             cat "$REPORT"
             echo
             echo "===== END: $REPORT ====="
-          done < <(find . -type f -path '*/build/test-results/testDebugUnitTest/*.xml' -print0)
+          done < <(find . -path '*/build/test-results/testDebugUnitTest/*.xml' -print0 | sort -z)
           echo "===== END OF UNIT TEST XML REPORTS ====="
           exit "$TEST_STATUS"
 
@@ -83,21 +98,4 @@ jobs:
           name: veNDolls-Whot-v8-unit-test-reports
           path: v8src/**/build/test-results/testDebugUnitTest/*.xml
           if-no-files-found: warn
-          retention-days: 14
-
-      - name: Assemble debug APK
-        if: success()
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$PROJECT_DIR"
-          ./gradlew assembleDebug --stacktrace
-
-      - name: Upload v8 debug APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: veNDolls-Whot-v8-debug-apk
-          path: v8src/**/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
           retention-days: 14
