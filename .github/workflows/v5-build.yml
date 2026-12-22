@@ -1,0 +1,43 @@
+name: v5-build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip v5
+        run: |
+          ls -la
+          ZIP=$(ls *corrected-source*v5*.zip | head -n 1)
+          echo "ZIP is $ZIP"
+          mkdir -p v5src
+          unzip -o "$ZIP" -d v5src
+          find v5src -maxdepth 3 -type f | head -n 100
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build debug APK
+        run: |
+          GRADLEW=$(find v5src -name gradlew -type f | head -n 1)
+          echo "gradlew is $GRADLEW"
+          DIR=$(dirname "$GRADLEW")
+          cd "$DIR"
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace
+
+      - name: Upload APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: veNDolls-Whot-v5-debug-apk
+          path: |
+            v5src/**/app-debug.apk
+            v5src/**/outputs/apk/**/*.apk
+          if-no-files-found: ignore
