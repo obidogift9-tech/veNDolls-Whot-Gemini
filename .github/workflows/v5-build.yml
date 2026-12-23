@@ -82,22 +82,20 @@ jobs:
           keytool -genkeypair -v -keystore "$RUNNER_TEMP/release-signing/release.keystore" -storepass "$RELEASE_KEY_PASSWORD" -alias vendolls -keypass "$RELEASE_KEY_PASSWORD" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=UCHA veNDolls, O=UCHA VENDOLLS ENTERPRISES, C=NG"
           openssl enc -aes-256-cbc -salt -pbkdf2 -in "$RUNNER_TEMP/release-signing/release.keystore" -out "$RUNNER_TEMP/release-signing/release.keystore.enc" -pass env:RELEASE_KEY_PASSWORD
           cat > "$RUNNER_TEMP/release-signing/release-signing.init.gradle" <<'EOF'
-          gradle.projectsEvaluated {
-              rootProject.allprojects { project ->
-                  def pluginId = ["com", "android", "application"].join(".")
-                  if (project.plugins.hasPlugin(pluginId)) {
-                      def extName = ["and", "roid"].join("")
-                      def androidExt = project.extensions.findByName(extName)
-                      def signing = androidExt.signingConfigs.findByName("ciRelease")
-                      if (signing == null) {
-                          signing = androidExt.signingConfigs.create("ciRelease")
-                      }
-                      signing.storeFile = new File(System.getenv("RELEASE_KEYSTORE_PATH"))
-                      signing.storePassword = System.getenv("RELEASE_KEY_PASSWORD")
-                      signing.keyAlias = "vendolls"
-                      signing.keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
-                      androidExt.buildTypes.getByName("release").signingConfig = signing
+          allprojects { project ->
+              def pluginId = ["com", "android", "application"].join(".")
+              project.pluginManager.withPlugin(pluginId) {
+                  def extName = ["and", "roid"].join("")
+                  def androidExt = project.extensions.findByName(extName)
+                  def signing = androidExt.signingConfigs.findByName("ciRelease")
+                  if (signing == null) {
+                      signing = androidExt.signingConfigs.create("ciRelease")
                   }
+                  signing.storeFile = new File(System.getenv("RELEASE_KEYSTORE_PATH"))
+                  signing.storePassword = System.getenv("RELEASE_KEY_PASSWORD")
+                  signing.keyAlias = "vendolls"
+                  signing.keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+                  androidExt.buildTypes.getByName("release").signingConfig = signing
               }
           }
           EOF
