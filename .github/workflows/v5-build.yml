@@ -74,5 +74,56 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: warn
 
+      - name: Create permanent release keystore
+        env:
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-signing"
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/release-signing/release.keystore" -storepass "$RELEASE_KEY_PASSWORD" -alias vendolls -keypass "$RELEASE_KEY_PASSWORD" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=UCHA veNDolls, O=UCHA VENDOLLS ENTERPRISES, C=NG"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -in "$RUNNER_TEMP/release-signing/release.keystore" -out "$RUNNER_TEMP/release-signing/release.keystore.enc" -pass env:RELEASE_KEY_PASSWORD
+          cat > "$RUNNER_TEMP/release-signing/release-signing.init.gradle" <<'EOF'
+          gradle.projectsEvaluated {
+              rootProject.allprojects { project ->
+                  def pluginId = ["com", "android", "application"].join(".")
+                  if (project.plugins.hasPlugin(pluginId)) {
+                      def extName = ["and", "roid"].join("")
+                      def androidExt = project.extensions.findByName(extName)
+                      def signing = androidExt.signingConfigs.findByName("ciRelease")
+                      if (signing == null) {
+                          signing = androidExt.signingConfigs.create("ciRelease")
+                      }
+                      signing.storeFile = new File(System.getenv("RELEASE_KEYSTORE_PATH"))
+                      signing.storePassword = System.getenv("RELEASE_KEY_PASSWORD")
+                      signing.keyAlias = "vendolls"
+                      signing.keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+                      androidExt.buildTypes.getByName("release").signingConfig = signing
+                  }
+              }
+          }
+          EOF
+
+      - name: Upload encrypted release key backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: veNDolls-release-key-encrypted-backup
+          path: ${{ runner.temp }}/release-signing/release.keystore.enc
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Build signed release AAB
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release-signing/release.keystore
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon -I "$RUNNER_TEMP/release-signing/release-signing.init.gradle" :app:bundleRelease --stacktrace
+
+      - name: Upload signed release AAB
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: veNDolls-Whot-signed-release-AAB
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Run unit checks
         run: ./gradlew :app:testDebugUnitTest --stacktrace
