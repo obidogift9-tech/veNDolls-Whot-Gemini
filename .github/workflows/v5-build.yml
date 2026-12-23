@@ -6,7 +6,7 @@ on:
       - v5-check
     paths:
       - '.github/workflows/v5-build.yml'
-      - 'release-standard-v13a.zip'
+      - 'release-standard-v13b1.zip'
   workflow_dispatch:
 
 jobs:
@@ -43,6 +43,9 @@ jobs:
       - name: Overlay v13a Bubble Shoot
         run: unzip -o release-standard-v13a.zip
 
+      - name: Overlay v13b1 homepage pictures and Bubble
+        run: unzip -o release-standard-v13b1.zip
+
       - name: Create debug keystore
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
@@ -54,11 +57,11 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Upload v13a debug APK
+      - name: Upload v13b1 debug APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: veNDolls-Whot-v13a-debug-apk
+          name: veNDolls-Whot-v13b1-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: warn
 
