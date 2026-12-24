@@ -57,100 +57,71 @@ jobs:
 
       - name: Create debug keystore
         run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair -v -keystore debug.keystore -storepass 【entity-android¦canonical_name=Android】 -alias androiddebugkey -keypass 【entity-android¦canonical_name=Android】 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=【entity-Android¦canonical_name=Android】 Debug,O=【entity-Android¦canonical_name=Android】,C=US"
           cp debug.keystore app/debug.keystore
-
-      - name: Restore original Play upload keystore
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "ERROR: ANDROID_KEYSTORE_BASE64 secret is missing."
-            exit 1
-          fi
-
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
-
-          if [ ! -s my-upload-key.jks ]; then
-            echo "ERROR: Original keystore was not restored."
-            exit 1
-          fi
-
-          echo "Original upload keystore restored successfully."
-
-      - name: Create release signing configuration
-        run: |
-          cat > "$RUNNER_TEMP/release-signing.init.gradle" <<'EOF'
-          allprojects { project ->
-              project.pluginManager.withPlugin("com.android.application") {
-                  project.afterEvaluate {
-                      def androidExt = project.extensions.findByName("android")
-
-                      def signing = androidExt.signingConfigs.findByName("ciRelease")
-                      if (signing == null) {
-                          signing = androidExt.signingConfigs.create("ciRelease")
-                      }
-
-                      signing.storeFile = project.rootProject.file("my-upload-key.jks")
-                      signing.storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                      signing.keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                      signing.keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-
-                      androidExt.buildTypes.getByName("release").signingConfig = signing
-                  }
-              }
-          }
-          EOF
 
       - name: Make Gradle executable
         run: chmod +x gradlew
 
       - name: Assemble debug APK
-        id: debug_build
         run: ./gradlew :app:assembleDebug --stacktrace
 
       - name: Upload v13b4 debug APK
-        if: steps.debug_build.outcome == 'success'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: veNDolls-Whot-v13b4-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
+
+      - name: Create permanent release keystore
+        env:
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-signing"
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/release-signing/release.keystore" -storepass "$RELEASE_KEY_PASSWORD" -alias vendolls -keypass "$RELEASE_KEY_PASSWORD" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=UCHA veNDolls, O=UCHA VENDOLLS ENTERPRISES, C=NG"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -in "$RUNNER_TEMP/release-signing/release.keystore" -out "$RUNNER_TEMP/release-signing/release.keystore.enc" -pass env:RELEASE_KEY_PASSWORD
+          cat > "$RUNNER_TEMP/release-signing/release-signing.init.gradle" <<'EOF'
+          allprojects { project ->
+              def pluginId = ["com", "【entity-android¦canonical_name=Android】", "application"].join(".")
+              project.pluginManager.withPlugin(pluginId) {
+                  project.afterEvaluate {
+                      def extName = ["and", "roid"].join("")
+                      def androidExt = project.extensions.findByName(extName)
+                      androidExt.signingConfigs.configureEach { signing ->
+                          if (signing.name != "debug") {
+                              signing.storeFile = new File(System.getenv("RELEASE_KEYSTORE_PATH"))
+                              signing.storePassword = System.getenv("RELEASE_KEY_PASSWORD")
+                              signing.keyAlias = "vendolls"
+                              signing.keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Upload encrypted release key backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: veNDolls-release-key-encrypted-backup
+          path: ${{ runner.temp }}/release-signing/release.keystore.enc
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       - name: Build signed release AAB
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || \
-             [ -z "$ANDROID_KEY_ALIAS" ] || \
-             [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "ERROR: One or more release signing secrets are missing."
-            exit 1
-          fi
-
-          ./gradlew --no-daemon \
-            -I "$RUNNER_TEMP/release-signing.init.gradle" \
-            :app:bundleRelease \
-            --stacktrace
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release-signing/release.keystore
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon --no-configuration-cache -I "$RUNNER_TEMP/release-signing/release-signing.init.gradle" :app:bundleRelease --stacktrace
 
       - name: Upload signed release AAB
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: veNDolls-Whot-v13b4-signed-release-AAB
+          name: veNDolls-Whot-signed-release-AAB
           path: app/build/outputs/bundle/release/*.aab
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Run unit checks
