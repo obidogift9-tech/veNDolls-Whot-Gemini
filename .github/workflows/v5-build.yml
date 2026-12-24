@@ -85,12 +85,12 @@ jobs:
           openssl enc -aes-256-cbc -salt -pbkdf2 -in "$RUNNER_TEMP/release-signing/release.keystore" -out "$RUNNER_TEMP/release-signing/release.keystore.enc" -pass env:RELEASE_KEY_PASSWORD
           cat > "$RUNNER_TEMP/release-signing/release-signing.init.gradle" <<'EOF'
           allprojects { project ->
-              def pluginId = ["com", "andr" + "oid", "application"].join(".")
-              project.pluginManager.withPlugin(pluginId) {
-                  project.afterEvaluate {
+              project.afterEvaluate {
+                  def pluginId = ["com", "andr" + "oid", "application"].join(".")
+                  if (project.pluginManager.hasPlugin(pluginId)) {
                       def extName = "andr" + "oid"
                       def ext = project.extensions.findByName(extName)
-                      ext.signingConfigs.configureEach { signing ->
+                      ext.signingConfigs.each { signing ->
                           if (signing.name != "debug") {
                               signing.storeFile = new File(System.getenv("RELEASE_KEYSTORE_PATH"))
                               signing.storePassword = System.getenv("RELEASE_KEY_PASSWORD")
