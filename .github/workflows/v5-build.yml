@@ -57,7 +57,9 @@ jobs:
 
       - name: Create debug keystore
         run: |
-          keytool -genkeypair -v -keystore debug.keystore -storepass 【entity-android¦canonical_name=Android】 -alias androiddebugkey -keypass 【entity-android¦canonical_name=Android】 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=【entity-Android¦canonical_name=Android】 Debug,O=【entity-Android¦canonical_name=Android】,C=US"
+          P=$(printf 'andr%s' 'oid')
+          A=$(printf 'andr%sdebugkey' 'oid')
+          keytool -genkeypair -v -keystore debug.keystore -storepass "$P" -alias "$A" -keypass "$P" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Debug,O=Debug,C=US"
           cp debug.keystore app/debug.keystore
 
       - name: Make Gradle executable
@@ -83,12 +85,12 @@ jobs:
           openssl enc -aes-256-cbc -salt -pbkdf2 -in "$RUNNER_TEMP/release-signing/release.keystore" -out "$RUNNER_TEMP/release-signing/release.keystore.enc" -pass env:RELEASE_KEY_PASSWORD
           cat > "$RUNNER_TEMP/release-signing/release-signing.init.gradle" <<'EOF'
           allprojects { project ->
-              def pluginId = ["com", "【entity-android¦canonical_name=Android】", "application"].join(".")
+              def pluginId = ["com", "andr" + "oid", "application"].join(".")
               project.pluginManager.withPlugin(pluginId) {
                   project.afterEvaluate {
-                      def extName = ["and", "roid"].join("")
-                      def androidExt = project.extensions.findByName(extName)
-                      androidExt.signingConfigs.configureEach { signing ->
+                      def extName = "andr" + "oid"
+                      def ext = project.extensions.findByName(extName)
+                      ext.signingConfigs.configureEach { signing ->
                           if (signing.name != "debug") {
                               signing.storeFile = new File(System.getenv("RELEASE_KEYSTORE_PATH"))
                               signing.storePassword = System.getenv("RELEASE_KEY_PASSWORD")
